@@ -1,0 +1,142 @@
+package com.voltixclient.rete;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.voltixclient.VoltixClient;
+import net.minecraft.client.MinecraftClient;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Ricorda quali giocatori usano VoltixClient (per il logo sul nome e il mantello).
+ *
+ * Per non fare troppe richieste al server:
+ *  - ogni risposta resta valida 10 minuti (la "cache");
+ *  - i giocatori nuovi si mettono in fila e si chiedono tutti insieme ogni 2 secondi,
+ *    massimo 100 alla volta.
+ */
+public final class UtentiVoltix {
+	private static final long VALIDITA_MS = 10 * 60 * 1000;
+
+	/** Le informazioni su un giocatore. */
+	public static final class Info {
+		public final boolean voltix;
+		public final boolean logo;
+		public final boolean mantello;
+		final long scadenza;
+
+		Info(boolean voltix, boolean logo, boolean mantello) {
+			this.voltix = voltix;
+			this.logo = logo;
+			this.mantello = mantello;
+			this.scadenza = System.currentTimeMillis() + VALIDITA_MS;
+		}
+	}
+
+	private final ServerVoltix server;
+	private final Map<String, Info> cache = new ConcurrentHashMap<>();
+	private final Set<String> inFila = ConcurrentHashMap.newKeySet();
+	private volatile boolean richiestaInCorso = false;
+	private int contatoreTick = 0;
+
+	public UtentiVoltix(ServerVoltix server) {
+		this.server = server;
+	}
+
+	/** Da UUID con i trattini a 32 caratteri senza trattini (come li vuole il server). */
+	public static String chiave(UUID uuid) {
+		return uuid.toString().replace("-", "").toLowerCase();
+	}
+
+	/** Vero se sono io (il giocatore che sta usando questo gioco). */
+	private static boolean sonoIo(UUID uuid) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return mc.player != null && uuid.equals(mc.player.getUuid());
+	}
+
+	/**
+	 * Il giocatore deve mostrare il logo Voltix accanto al nome?
+	 * Solo chi usa VoltixClient lo vede (gli altri vedono un nome normale).
+	 */
+	public boolean mostraLogo(UUID uuid) {
+		if (uuid == null) {
+			return false;
+		}
+		if (sonoIo(uuid)) {
+			return server.collegato() && server.mioLogo;
+		}
+		Info i = info(uuid);
+		return i != null && i.voltix && i.logo;
+	}
+
+	/** Il giocatore ha scelto il mantello Voltix? */
+	public boolean mostraMantello(UUID uuid) {
+		if (uuid == null) {
+			return false;
+		}
+		if (sonoIo(uuid)) {
+			return server.collegato() && server.mioMantello;
+		}
+		Info i = info(uuid);
+		return i != null && i.voltix && i.mantello;
+	}
+
+	/** Le informazioni dalla cache; se mancano (o sono vecchie) le mettiamo in fila. */
+	public Info info(UUID uuid) {
+		String k = chiave(uuid);
+		Info i = cache.get(k);
+		if (i == null || i.scadenza < System.currentTimeMillis()) {
+			if (server.collegato()) {
+				inFila.add(k);
+			}
+		}
+		return i;
+	}
+
+	/** A ogni tick: ogni 2 secondi mandiamo la fila al server. */
+	public void tick() {
+		if (++contatoreTick < 40 || richiestaInCorso || inFila.isEmpty() || !server.collegato()) {
+			return;
+		}
+		contatoreTick = 0;
+		final List<String> lotto = new ArrayList<>();
+		for (String k : inFila) {
+			lotto.add(k);
+			if (lotto.size() == 100) {
+				break;
+			}
+		}
+		inFila.removeAll(lotto);
+		richiestaInCorso = true;
+		server.inBackground(() -> {
+			try {
+				JsonObject risposta = server.controlla(lotto);
+				if (risposta == null) {
+					return;
+				}
+				for (String k : lotto) {
+					JsonElement e = risposta.get(k);
+					if (e != null && e.isJsonObject()) {
+						JsonObject o = e.getAsJsonObject();
+						cache.put(k, new Info(true, bool(o, "logo", true), bool(o, "mantello", false)));
+					} else {
+						cache.put(k, new Info(false, false, false)); // non usa VoltixClient
+					}
+				}
+			} catch (Exception e) {
+				VoltixClient.LOG.info("Server Voltix: controllo giocatori non riuscito");
+			} finally {
+				richiestaInCorso = false;
+			}
+		});
+	}
+
+	private static boolean bool(JsonObject o, String nome, boolean base) {
+		return o.has(nome) && o.get(nome).isJsonPrimitive() ? o.get(nome).getAsBoolean() : base;
+	}
+}

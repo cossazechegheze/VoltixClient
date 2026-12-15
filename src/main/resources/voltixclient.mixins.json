@@ -1,0 +1,31 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.voltixclient.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [],
+  "client": [
+    "ArmorFeatureRendererMixin",
+    "CapeFeatureRendererMixin",
+    "ChatHudMixin",
+    "ClientPlayerInteractionManagerMixin",
+    "EntityRenderDispatcherMixin",
+    "EntityRendererMixin",
+    "GameRendererMixin",
+    "InGameHudMixin",
+    "ItemEntityRendererMixin",
+    "ItemRendererMixin",
+    "KeyBindingMixin",
+    "LivingEntityRendererAccessor",
+    "LivingEntityRendererMixin",
+    "MinecraftClientMixin",
+    "PlayerEntityRendererMixin",
+    "PlayerListHudAccessor",
+    "PlayerListHudMixin",
+    "TntEntityRendererMixin",
+    "WorldRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

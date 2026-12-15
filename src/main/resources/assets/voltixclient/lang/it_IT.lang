@@ -1,0 +1,281 @@
+# ============================================================
+#  VoltixClient - testi in italiano (lingua principale)
+#  Formato: chiave=testo   (formato .lang di Minecraft 1.8.9)
+# ============================================================
+
+# --- Categorie ---
+voltix.categoria.hud=HUD
+voltix.categoria.visuali=Visuali
+voltix.categoria.utilita=Utilità
+
+# --- Moduli ---
+voltix.modulo.fps=FPS
+voltix.modulo.fps.desc=Mostra i fotogrammi al secondo
+voltix.modulo.cps=CPS
+voltix.modulo.cps.desc=Click al secondo, sinistro e destro
+voltix.modulo.ping=Ping
+voltix.modulo.ping.desc=Latenza verso il server
+voltix.modulo.keystrokes=Keystrokes
+voltix.modulo.keystrokes.desc=Mostra WASD, spazio e i click premuti
+voltix.modulo.armatura=Armatura
+voltix.modulo.armatura.desc=Durabilità di armatura e oggetto in mano
+voltix.modulo.orologio=Orologio
+voltix.modulo.orologio.desc=Ora reale
+voltix.modulo.coordinate=Coordinate
+voltix.modulo.coordinate.desc=Posizione X Y Z e direzione
+voltix.modulo.pozioni=Contatore pozioni
+voltix.modulo.pozioni.desc=Effetti attivi con durata
+voltix.modulo.zoom=Zoom
+voltix.modulo.zoom.desc=Zoom tenendo premuto il tasto (C)
+voltix.modulo.mirino=Mirino personalizzato
+voltix.modulo.mirino.desc=Forma, colore e dimensione del mirino
+voltix.modulo.evidenziazione=Evidenziazione blocco
+voltix.modulo.evidenziazione.desc=Contorno del blocco guardato, con colore a scelta
+voltix.modulo.fullbright=Fullbright
+voltix.modulo.fullbright.desc=Luminosità massima
+
+# --- Impostazioni dei moduli ---
+voltix.imp.etichetta=Mostra etichetta
+voltix.imp.mostra_destro=Mostra click destro
+voltix.imp.formato=Formato
+voltix.imp.secondi=Mostra secondi
+voltix.imp.direzione=Mostra direzione
+voltix.imp.una_riga=Tutto su una riga
+voltix.imp.mostra_mouse=Mostra mouse
+voltix.imp.mostra_spazio=Mostra barra spaziatrice
+voltix.imp.mostra_cps=CPS sui tasti del mouse
+voltix.imp.disposizione=Disposizione
+voltix.imp.valore=Valore mostrato
+voltix.imp.in_mano=Oggetto in mano
+voltix.imp.mostra_nome=Mostra nome
+voltix.imp.mostra_versione=Mostra versione
+voltix.imp.icone=Mostra icone
+voltix.imp.livello_zoom=Livello zoom
+voltix.imp.rotellina=Zoom con la rotellina
+voltix.imp.camera_fluida=Camera fluida
+voltix.imp.animazione_zoom=Animazione
+voltix.imp.forma=Forma
+voltix.imp.colore=Colore
+voltix.imp.dimensione=Dimensione
+voltix.imp.spessore=Spessore
+voltix.imp.distanza=Distanza dal centro
+voltix.imp.contorno=Contorno nero
+
+# --- Opzioni delle pagine ---
+voltix.imp.sfondo_hud=Sfondo degli elementi HUD
+voltix.imp.funzioni_online=Funzioni online Voltix (amici, cosmetici, logo)
+voltix.imp.opacita_sfondo=Opacità dello sfondo
+voltix.imp.ombra_testo=Ombra del testo
+voltix.imp.arrotondamento=Arrotondamento angoli
+voltix.imp.colore_testo=Colore del testo
+voltix.imp.accento=Colore d'accento
+voltix.imp.animazioni=Animazioni del menu
+voltix.imp.scorrimento_fluido=Scorrimento fluido
+voltix.imp.oscura_sfondo=Oscura il gioco dietro al menu
+voltix.imp.suoni_click=Suoni dei click
+
+# --- Opzioni dei menu a tendina ---
+voltix.opz.24h=24 ore
+voltix.opz.12h=12 ore
+voltix.opz.verticale=Verticale
+voltix.opz.orizzontale=Orizzontale
+voltix.opz.numero=Numero
+voltix.opz.percentuale=Percentuale
+voltix.opz.croce=Croce
+voltix.opz.punto=Punto
+voltix.opz.cerchio=Cerchio
+voltix.opz.croce_punto=Croce con punto
+
+# --- Direzioni ---
+voltix.direzione.north=Nord
+voltix.direzione.south=Sud
+voltix.direzione.east=Est
+voltix.direzione.west=Ovest
+
+# --- Menu (ClickGUI) ---
+voltix.menu.cerca=Cerca...
+voltix.menu.modifica_hud=Modifica HUD
+voltix.sezione.mod=MOD E OPZIONI
+voltix.sezione.voltix=VOLTIX
+voltix.sezione.personalizzazione=PERSONALIZZAZIONE
+voltix.pagina.mod=Mod
+voltix.pagina.profili=Profili
+voltix.pagina.tasti=Tasti
+voltix.pagina.generale=Generale
+voltix.pagina.menu_principale=Menu principale
+voltix.pagina.temi=Temi
+voltix.pagina.preferenze=Preferenze
+
+# --- Pagina Mod ---
+voltix.mod.filtra=Filtra mod
+voltix.mod.conteggio=%d mod, %d attive
+voltix.mod.nessuna=Nessuna mod trovata
+voltix.mod.attivo=Attivo
+voltix.mod.ripristina=Ripristina impostazioni
+voltix.mod.nessuna_impostazione=Questo modulo non ha impostazioni.
+voltix.scheda.tutte=Tutte
+voltix.scheda.preferite=Preferite
+voltix.scheda.hud=HUD
+voltix.scheda.visuali=Visuali
+voltix.scheda.utilita=Utilità
+
+# --- Pagine secondarie ---
+voltix.pagina.profili.desc=Salva le tue impostazioni con un nome e ricaricale quando vuoi
+voltix.pagina.tasti.desc=Clicca su un tasto e premi quello nuovo
+voltix.pagina.generale.desc=Aspetto degli elementi dell'HUD
+voltix.pagina.menu_principale.desc=Il menu iniziale del gioco
+voltix.pagina.temi.desc=Scegli il colore principale di VoltixClient
+voltix.pagina.preferenze.desc=Animazioni, suoni e comportamento del menu
+voltix.profili.nome=Nome del profilo (es. PvP)
+voltix.profili.salva=Salva
+voltix.profili.carica=Carica
+voltix.profili.elimina=Elimina
+voltix.profili.sicuro=Sicuro?
+voltix.profili.salvati=Profili salvati: %d
+voltix.profili.vuoto=Ancora nessun profilo. Scrivi un nome e premi Salva.
+voltix.profili.salvato=Profilo "%s" salvato
+voltix.profili.caricato=Profilo "%s" caricato
+voltix.profili.eliminato=Profilo "%s" eliminato
+voltix.profili.nome_vuoto=Scrivi prima un nome
+voltix.profili.errore=Qualcosa è andato storto, riprova
+voltix.tasti.menu=Apri il menu
+voltix.tasti.menu.desc=Apre e chiude questo menu (solo in partita)
+voltix.tasti.nascondi_hud=Nascondi HUD
+voltix.tasti.nascondi_hud.desc=Mostra o nasconde tutti gli elementi dell'HUD
+voltix.tasti.zoom=Zoom
+voltix.tasti.zoom.desc=Tienilo premuto per fare lo zoom
+voltix.tasti.premi=Premi un tasto...
+voltix.tasti.nessuno=Nessuno
+voltix.tasti.aiuto=Esc annulla, Backspace toglie il tasto.
+voltix.tasti.ripristina=Ripristina tasti
+voltix.temi.personalizzato=COLORE PERSONALIZZATO
+voltix.tema.azzurro=Azzurro
+voltix.tema.ciano=Ciano
+voltix.tema.smeraldo=Smeraldo
+voltix.tema.lime=Lime
+voltix.tema.ambra=Ambra
+voltix.tema.arancio=Arancio
+voltix.tema.rosso=Rosso
+voltix.tema.rosa=Rosa
+voltix.tema.viola=Viola
+voltix.tema.indaco=Indaco
+
+# --- Editor HUD ---
+voltix.editor.aiuto=Trascina per spostare | Shift: libero | Tasto destro: posizione iniziale
+voltix.editor.ripristina=Ripristina tutto
+voltix.editor.fatto=Fatto
+
+# --- Novità 2.0: nuove mod ---
+voltix.modulo.freelook=Freelook
+voltix.modulo.freelook.desc=Tieni premuto Alt per guardarti intorno senza girarti
+voltix.modulo.colore_colpo=Colore colpo
+voltix.modulo.colore_colpo.desc=Cambia il colore del lampo quando qualcuno viene colpito
+voltix.modulo.motion_blur=Motion Blur
+voltix.modulo.motion_blur.desc=Leggera scia quando ti muovi (costa un po' di FPS)
+voltix.modulo.particelle=Particelle
+voltix.modulo.particelle.desc=Più particelle quando colpisci, anche senza critico
+voltix.modulo.fisica_oggetti=Fisica oggetti
+voltix.modulo.fisica_oggetti.desc=Gli oggetti per terra stanno sdraiati e girano cadendo
+voltix.modulo.tnt_countdown=Conto alla rovescia TNT
+voltix.modulo.tnt_countdown.desc=Secondi mancanti sopra la TNT accesa
+voltix.modulo.pozioni_lucenti=Pozioni lucenti
+voltix.modulo.pozioni_lucenti.desc=Le pozioni luccicano del loro colore
+voltix.modulo.skin_3d=Skin 3D
+voltix.modulo.skin_3d.desc=Il secondo strato della skin diventa in rilievo
+voltix.modulo.colore_incantesimo=Colore incantesimi
+voltix.modulo.colore_incantesimo.desc=Colore del luccichio degli oggetti incantati
+voltix.modulo.mantelli_pesanti=Mantelli pesanti
+voltix.modulo.mantelli_pesanti.desc=I mantelli si muovono meno, come se fossero pesanti
+voltix.modulo.nametag=Nomi sopra la testa
+voltix.modulo.nametag.desc=Nascondi i nomi degli altri, vedi il tuo in F5, logo Voltix
+voltix.modulo.waypoints=Waypoints
+voltix.modulo.waypoints.desc=B aggiunge un punto, Shift+B toglie il più vicino
+voltix.modulo.chat=Chat
+voltix.modulo.chat.desc=Orario, messaggi uguali uniti, sfondo trasparente
+voltix.modulo.tab=Lista Tab
+voltix.modulo.tab.desc=Ping in numeri e sfondo della lista giocatori
+voltix.modulo.contatore_oggetti=Contatore oggetti
+voltix.modulo.contatore_oggetti.desc=Frecce, mele d'oro, perle e blocchi nell'inventario
+voltix.modulo.contatore_pozioni=Contatore pozioni
+voltix.modulo.contatore_pozioni.desc=Quante pozioni curative hai
+voltix.modulo.saturazione=Saturazione
+voltix.modulo.saturazione.desc=La "fame nascosta" che il gioco non mostra
+voltix.modulo.combo=Contatore combo
+voltix.modulo.combo.desc=Quanti colpi di fila hai dato
+voltix.modulo.tempo_gioco=Tempo di gioco
+voltix.modulo.tempo_gioco.desc=Da quanto stai giocando
+voltix.modulo.indirizzo_server=Indirizzo server
+voltix.modulo.indirizzo_server.desc=Il server in cui stai giocando
+
+# --- Impostazioni delle nuove mod ---
+voltix.imp.inverti_y=Inverti su/giù
+voltix.imp.tieni_premuto=Tieni premuto (se no: premi per accendere)
+voltix.imp.colore_colpo=Colore
+voltix.imp.intensita_blur=Intensità
+voltix.imp.moltiplicatore=Quantità
+voltix.imp.sempre_incantesimo=Sempre particelle magiche
+voltix.imp.sempre_critico=Sempre particelle critiche
+voltix.imp.velocita_rotazione=Velocità di rotazione
+voltix.imp.colore_tempo=Colora i secondi
+voltix.imp.colore_pozione=Colore della pozione
+voltix.imp.distanza_3d=Distanza massima (blocchi)
+voltix.imp.colore_luccichio=Colore
+voltix.imp.arcobaleno=Arcobaleno
+voltix.imp.peso=Peso
+voltix.imp.mostra_altri=Mostra i nomi degli altri
+voltix.imp.mio_terza_persona=Il mio nome in F5 e freelook
+voltix.imp.logo_voltix=Logo Voltix sopra la testa
+voltix.imp.logo_tab=Logo Voltix nella lista Tab
+voltix.imp.fascio=Fascio di luce
+voltix.imp.mostra_distanza=Mostra la distanza
+voltix.imp.distanza_massima=Distanza massima
+voltix.imp.orario=Orario dei messaggi
+voltix.imp.opacita_chat=Opacità sfondo
+voltix.imp.compatta=Unisci messaggi uguali
+voltix.imp.ping_numero=Ping in numeri
+voltix.imp.opacita_tab=Opacità sfondo
+voltix.imp.nascondi_intestazione=Nascondi testi del server
+voltix.imp.conta_frecce=Frecce
+voltix.imp.conta_mele=Mele d'oro
+voltix.imp.conta_perle=Perle
+voltix.imp.conta_blocchi=Blocchi
+voltix.imp.nascondi_zero=Nascondi quando è 0
+voltix.imp.solo_lanciabili=Solo pozioni da lancio
+voltix.imp.azzera_secondi=Azzera dopo (secondi)
+voltix.imp.conta_da=Conta da
+voltix.imp.menu_voltix=Menu principale VoltixClient
+voltix.imp.alone_logo=Alone attorno al logo
+voltix.opz.mondo=Ingresso nel mondo
+voltix.opz.avvio=Avvio del gioco
+
+# --- Testi dell'HUD ---
+voltix.combo=Combo
+voltix.conta.frecce=Frecce
+voltix.conta.mele=Mele
+voltix.conta.perle=Perle
+voltix.conta.blocchi=Blocchi
+voltix.conta.pozioni=Pozioni
+voltix.saturazione=Saturazione
+voltix.tempo=Tempo
+voltix.server=Server
+voltix.server.singolo=Giocatore singolo
+
+# --- Regole dei server ---
+voltix.mod.bloccata=Non consentita su questo server
+voltix.regole.spenta=%s è stata spenta: non è consentita su questo server
+
+# --- Waypoints ---
+voltix.waypoint.aggiunto=Aggiunto %s in %s
+voltix.waypoint.tolto=Tolto %s
+
+# --- Menu principale ---
+voltix.menu.singleplayer=Singleplayer
+voltix.menu.multiplayer=Multiplayer
+voltix.menu.cambia_account=Cambia account
+voltix.menu.senza_launcher=Apri VoltixClient dal launcher per cambiare account
+
+# --- Tasti nuovi ---
+voltix.tasti.freelook=Freelook
+voltix.tasti.freelook.desc=Tienilo premuto per guardarti intorno
+voltix.tasti.waypoint=Waypoint
+voltix.tasti.waypoint.desc=Aggiunge un punto (Shift: toglie il più vicino)

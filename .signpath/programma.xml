@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configurazione SignPath "programma" (da copiare nel progetto VoltixClient su app.signpath.io).
+     L'artifact è lo zip creato da actions/upload-artifact con VoltixClient.exe e Disinstalla.exe.
+     Si firmano SOLO i nostri due exe; le DLL di altri progetti dentro VoltixClient.exe non si firmano. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="VoltixClient.exe" product-name="VoltixClient" product-version="2.0.0">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="Disinstalla.exe" product-name="VoltixClient" product-version="2.0.0">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

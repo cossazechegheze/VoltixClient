@@ -1,0 +1,10 @@
+<Project>
+  <!-- Per tutti i progetti del launcher: nei file compilati non deve finire nessun percorso
+       di questo PC (per esempio C:\Users\...). PathMap li sostituisce con "/voltix". -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <!-- La versione del prodotto resta "2.0.0" (senza codice del commit): serve alla firma SignPath. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/voltix/</PathMap>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,147 @@
+# Build automatica di VoltixClient su GitHub Actions (macchine Windows di GitHub).
+#
+# Ad ogni push e pull request: compila mod e launcher, esegue le prove (mod, launcher, server)
+# e prepara installer + zip come "artifact" scaricabili.
+# Con un tag "v*" (per esempio v2.0.1) crea anche la release su GitHub.
+#
+# Firma digitale (facoltativa, gratuita con SignPath Foundation, vedi docs/FIRMA-SIGNPATH.md):
+# si attiva da sola quando nel repository ci sono la variabile SIGNPATH_ORGANIZATION_ID
+# e il segreto SIGNPATH_API_TOKEN. Senza, i file restano senza firma (come ora).
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Prove del server
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  windows:
+    name: Mod, launcher e installer
+    runs-on: windows-latest
+    permissions:
+      contents: write   # serve solo per creare la release con i tag
+      actions: read     # serve a SignPath per controllare da dove vengono i file
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Prove del launcher
+        run: dotnet test launcher/Test/VoltixClient.Test.csproj -c Release
+
+      - name: Mod + launcher + cartella del programma
+        shell: pwsh
+        run: ./tools/costruisci.ps1 -SoloApp
+
+      # ---------------- Firma (solo se SignPath è configurato) ----------------
+      - name: Carico i file da firmare (programma)
+        id: da-firmare-app
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: programma-da-firmare
+          path: |
+            build/app/VoltixClient.exe
+            build/app/Disinstalla.exe
+
+      - name: Firma del programma con SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: VoltixClient
+          signing-policy-slug: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing' }}
+          artifact-configuration-slug: programma
+          github-artifact-id: ${{ steps.da-firmare-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: build/app
+
+      - name: Installer, zip e SHA-256
+        shell: pwsh
+        run: ./tools/costruisci.ps1 -SoloInstaller
+
+      - name: Carico l'installer da firmare
+        id: da-firmare-setup
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: setup-da-firmare
+          path: dist/VoltixClient-Setup-*.exe
+
+      - name: Firma dell'installer con SignPath
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: VoltixClient
+          signing-policy-slug: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.da-firmare-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: dist
+
+      - name: Ricalcolo le impronte SHA-256 (dopo la firma)
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          $righe = Get-ChildItem dist -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name }
+          [IO.File]::WriteAllLines("dist/SHA256SUMS.txt", $righe)
+      # -----------------------------------------------------------------------
+
+      - name: Carico i pacchetti finiti
+        uses: actions/upload-artifact@v7
+        with:
+          name: VoltixClient-pacchetti
+          path: dist/*
+
+      - name: Release su GitHub (solo con un tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $note = "docs/note-di-rilascio/$tag.md"
+          if (-not (Test-Path $note)) { $note = $null }
+          $file = Get-ChildItem dist -File | ForEach-Object { $_.FullName }
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag $file --clobber
+          } elseif ($note) {
+            gh release create $tag $file --title "VoltixClient $($tag.TrimStart('v'))" --notes-file $note
+          } else {
+            gh release create $tag $file --title "VoltixClient $($tag.TrimStart('v'))" --generate-notes
+          }

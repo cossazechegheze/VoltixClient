@@ -1,0 +1,38 @@
+// Configurazione del server Voltix per Cloudflare Workers.
+// (Questo file è JSON "con commenti": le righe con // vengono ignorate.)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "voltix-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+
+  // Il dominio dove risponde il server.
+  "routes": [{ "pattern": "voltix.cossazechegheze.com", "custom_domain": true }],
+
+  // Il database D1 (creato con: npx wrangler d1 create voltix --location weur).
+  // Per un tuo database cambia database_id con quello che ti dà quel comando.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "voltix",
+      "database_id": "b335841b-35c8-4c3c-b1f9-b36a0998d5f3",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Limiti anti-abuso gestiti da Cloudflare (se non funzionano, il codice usa un piano B in memoria).
+  "ratelimits": [
+    { "name": "LIMITE_AUTH", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "LIMITE_API", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }
+  ],
+
+  // Ogni notte alle 3:00 (ora UTC) pulisce le richieste di amicizia vecchie.
+  "triggers": { "crons": ["0 3 * * *"] },
+
+  // Permette di importare il PNG del mantello come dati binari.
+  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
+
+  // Log: solo i messaggi di errore del codice. I log automatici di ogni richiesta (che
+  // contengono dati come la posizione o l'indirizzo) sono spenti: non salviamo IP.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

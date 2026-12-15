@@ -1,0 +1,119 @@
+// ============================================================================
+//  build.gradle - le "istruzioni di montaggio" della mod VoltixClient.
+//  Parte dal modello ufficiale di Legacy Fabric (fabric-example-mod).
+// ============================================================================
+
+plugins {
+	id "net.fabricmc.fabric-loom-remap" version "${loom_version}"
+	id "legacy-looming" version "${loom_version}" // deve avere la stessa versione di fabric-loom
+}
+
+// Il nome del file finale sarà: voltixclient-1.0.0+1.8.9.jar
+version = "${project.mod_version}+${project.minecraft_version}"
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings(legacy.yarn(project.minecraft_version, project.yarn_build))
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	// Legacy Fabric API serve solo per compilare: mentre il gioco gira la carica il jar
+	// completo che sta in mods-incluse (lo stesso che il launcher mette nel gioco).
+	modCompileOnly "net.legacyfabric.legacy-fabric-api:legacy-fabric-api:${project.fabric_version}"
+}
+
+processResources {
+	inputs.property "version", project.mod_version
+
+	// Scrive il numero di versione dentro fabric.mod.json
+	filesMatching("fabric.mod.json") {
+		expand "version": inputs.properties.version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = "UTF-8"
+	// Compiliamo per Java 8, la versione usata da Minecraft 1.8.9
+	if (JavaVersion.current().isJava9Compatible()) {
+		it.options.release = 8
+		it.options.compilerArgs << "-Xlint:-options" // niente avvisi su Java 8 "vecchio"
+	}
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_1_8
+	targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+jar {
+	inputs.property "archivesName", project.base.archivesName
+	from("LICENSE") {
+		rename { "${it}_${inputs.properties.archivesName}" }
+	}
+}
+
+// ----------------------------------------------------------------------------
+//  runClient: Minecraft 1.8.9 deve girare con Java 8.
+//  Gradle gira con Java 21 (JAVA_HOME), ma il gioco di prova lo avviamo con
+//  il JDK 8 trovato in automatico da Gradle ("toolchain").
+//  Se serve un percorso preciso, scrivilo in gradle.properties dell'utente:
+//      voltix.java8=C:/Program Files/Eclipse Adoptium/jdk-8.../bin/java.exe
+// ----------------------------------------------------------------------------
+tasks.withType(net.fabricmc.loom.task.AbstractRunTask).configureEach {
+	if (project.hasProperty("voltix.java8")) {
+		executable = project.property("voltix.java8")
+	} else {
+		javaLauncher = javaToolchains.launcherFor {
+			languageVersion = JavaLanguageVersion.of(8)
+		}
+	}
+}
+
+// ----------------------------------------------------------------------------
+//  Copia il jar finito nella cartella dist/
+//  Uso:  gradlew dist
+// ----------------------------------------------------------------------------
+tasks.register("dist", Copy) {
+	group = "voltixclient"
+	description = "Compila la mod e copia in dist/ il jar e le istruzioni per Liam"
+	from(tasks.named("remapJar"))
+	from("docs/ISTRUZIONI_LIAM.txt")
+	into(layout.projectDirectory.dir("dist"))
+}
+
+// ----------------------------------------------------------------------------
+//  Impostazioni del gioco di prova (runClient)
+//  - finestra 1280x720, così il menu si vede bene
+//  - con  gradlew runClient -PvoltixProva=completa  parte la "prova automatica":
+//    il gioco apre menu e HUD, scatta screenshot in run/screenshots e si chiude.
+// ----------------------------------------------------------------------------
+loom {
+	runs {
+		client {
+			programArgs "--width", "1280", "--height", "720"
+			if (project.hasProperty("voltixProva")) {
+				vmArg "-Dvoltix.prova=${project.property('voltixProva')}"
+			}
+			// Server Voltix di prova sul nostro PC (npm run dev nella cartella server):
+			//   gradlew runClient -PvoltixServer=http://127.0.0.1:8787
+			if (project.hasProperty("voltixServer")) {
+				vmArg "-Dvoltix.server=${project.property('voltixServer')}"
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Prima di runClient copiamo in run/mods le stesse mod che usa il launcher
+// (Legacy Fabric API completa e legacy-fixes), così la prova è identica al gioco vero.
+tasks.register("preparaModDiProva", Copy) {
+	from "mods-incluse"
+	into "run/mods"
+}
+tasks.withType(net.fabricmc.loom.task.AbstractRunTask).configureEach {
+	dependsOn "preparaModDiProva"
+}
+

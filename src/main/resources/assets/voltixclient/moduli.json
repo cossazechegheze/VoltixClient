@@ -1,0 +1,229 @@
+{
+  "_nota": "Elenco delle mod di VoltixClient. Lo usa il launcher (pagina Mod) per mostrare gli interruttori. Gli id sono gli stessi di config/voltixclient.json.",
+  "moduli": [
+    {
+      "id": "fps",
+      "nome": "FPS",
+      "categoria": "HUD",
+      "attivo": true,
+      "descrizione": "Mostra i fotogrammi al secondo."
+    },
+    {
+      "id": "cps",
+      "nome": "CPS",
+      "categoria": "HUD",
+      "attivo": true,
+      "descrizione": "Mostra i click al secondo."
+    },
+    {
+      "id": "ping",
+      "nome": "Ping HUD",
+      "categoria": "HUD",
+      "attivo": true,
+      "descrizione": "Mostra la latenza verso il server."
+    },
+    {
+      "id": "keystrokes",
+      "nome": "Keystrokes",
+      "categoria": "HUD",
+      "attivo": true,
+      "descrizione": "Mostra i tasti W A S D e i click del mouse."
+    },
+    {
+      "id": "armatura",
+      "nome": "Armatura",
+      "categoria": "HUD",
+      "attivo": true,
+      "descrizione": "Mostra l'armatura indossata e quanto è consumata."
+    },
+    {
+      "id": "orologio",
+      "nome": "Clock HUD",
+      "categoria": "HUD",
+      "attivo": false,
+      "descrizione": "Mostra l'ora reale."
+    },
+    {
+      "id": "coordinate",
+      "nome": "Coordinate",
+      "categoria": "HUD",
+      "attivo": true,
+      "descrizione": "Mostra la tua posizione X Y Z e la direzione."
+    },
+    {
+      "id": "pozioni",
+      "nome": "Effetti attivi",
+      "categoria": "HUD",
+      "attivo": true,
+      "descrizione": "Mostra gli effetti delle pozioni attivi e il tempo rimasto."
+    },
+    {
+      "id": "contatore_oggetti",
+      "nome": "Item Counter",
+      "categoria": "HUD",
+      "attivo": false,
+      "descrizione": "Conta frecce, mele d'oro, perle e blocchi nell'inventario."
+    },
+    {
+      "id": "contatore_pozioni",
+      "nome": "Potion Counter",
+      "categoria": "HUD",
+      "attivo": false,
+      "descrizione": "Conta le pozioni curative nell'inventario."
+    },
+    {
+      "id": "saturazione",
+      "nome": "Saturation",
+      "categoria": "HUD",
+      "attivo": false,
+      "descrizione": "Mostra la saturazione del cibo."
+    },
+    {
+      "id": "combo",
+      "nome": "Combo Counter HUD",
+      "categoria": "HUD",
+      "attivo": false,
+      "descrizione": "Conta i colpi di fila senza essere colpito."
+    },
+    {
+      "id": "tempo_gioco",
+      "nome": "Playtime HUD",
+      "categoria": "HUD",
+      "attivo": false,
+      "descrizione": "Mostra da quanto tempo stai giocando."
+    },
+    {
+      "id": "indirizzo_server",
+      "nome": "Server Address HUD",
+      "categoria": "HUD",
+      "attivo": false,
+      "descrizione": "Mostra l'indirizzo del server."
+    },
+    {
+      "id": "zoom",
+      "nome": "Zoom",
+      "categoria": "VISUALI",
+      "attivo": true,
+      "descrizione": "Tieni premuto C per ingrandire."
+    },
+    {
+      "id": "mirino",
+      "nome": "Mirino",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Un mirino personalizzato."
+    },
+    {
+      "id": "evidenziazione",
+      "nome": "Block Outline",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Cambia colore e spessore del contorno del blocco guardato."
+    },
+    {
+      "id": "fullbright",
+      "nome": "Fullbright",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Luminosità al massimo."
+    },
+    {
+      "id": "freelook",
+      "nome": "Freelook",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Tieni premuto Alt sinistro per guardarti intorno senza girarti."
+    },
+    {
+      "id": "colore_colpo",
+      "nome": "Hit Color",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Cambia il colore di chi viene colpito."
+    },
+    {
+      "id": "motion_blur",
+      "nome": "Motion Blur",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Movimenti sfumati, effetto cinema."
+    },
+    {
+      "id": "particelle",
+      "nome": "Particle Changer",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Più o meno particelle dei colpi."
+    },
+    {
+      "id": "fisica_oggetti",
+      "nome": "Item Physics",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Gli oggetti a terra stanno sdraiati e ruotano cadendo."
+    },
+    {
+      "id": "tnt_countdown",
+      "nome": "TNT Countdown",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Mostra quanto manca all'esplosione della TNT."
+    },
+    {
+      "id": "pozioni_lucenti",
+      "nome": "Shiny Pots",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Le pozioni brillano come gli oggetti incantati."
+    },
+    {
+      "id": "skin_3d",
+      "nome": "3D Skins",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Il secondo strato della skin diventa in rilievo."
+    },
+    {
+      "id": "colore_incantesimo",
+      "nome": "Glint Color",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Cambia il colore del luccichio degli incantesimi."
+    },
+    {
+      "id": "mantelli_pesanti",
+      "nome": "Heavy Capes",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "I mantelli si muovono in modo più pesante e naturale."
+    },
+    {
+      "id": "nametag",
+      "nome": "Nametags",
+      "categoria": "VISUALI",
+      "attivo": true,
+      "descrizione": "Mostra o nasconde i nomi sopra i giocatori e il logo Voltix."
+    },
+    {
+      "id": "waypoints",
+      "nome": "Waypoints",
+      "categoria": "UTILITA",
+      "attivo": false,
+      "descrizione": "Segna dei punti nel mondo e vedi quanto distano."
+    },
+    {
+      "id": "chat",
+      "nome": "Chat",
+      "categoria": "UTILITA",
+      "attivo": false,
+      "descrizione": "Personalizza la chat: orario, sfondo, messaggi ripetuti."
+    },
+    {
+      "id": "tab",
+      "nome": "Tab Editor",
+      "categoria": "UTILITA",
+      "attivo": false,
+      "descrizione": "Personalizza la lista dei giocatori (Tab)."
+    }
+  ]
+}

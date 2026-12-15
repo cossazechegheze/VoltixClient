@@ -1,0 +1,11 @@
+{
+  "versione": 1,
+  "server": [
+    {
+      "nome": "Hypixel",
+      "domini": ["hypixel.net"],
+      "bloccate": ["freelook", "waypoints", "tnt_countdown", "saturazione", "combo"],
+      "motivo": "Hypixel Allowed Modifications"
+    }
+  ]
+}

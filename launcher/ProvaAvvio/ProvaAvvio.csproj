@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Programma di PROVA per gli sviluppatori: non viene distribuito con il launcher. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Niente ProvaAvvio.exe: si avvia con "dotnet ProvaAvvio.dll" (Smart App Control blocca gli exe non firmati). -->
+    <UseAppHost>false</UseAppHost>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\VoltixClient.Core.csproj" />
+  </ItemGroup>
+  <Import Project="..\ContenutiApp.props" />
+</Project>

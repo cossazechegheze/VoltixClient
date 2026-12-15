@@ -1,0 +1,66 @@
+using Microsoft.Web.WebView2.Core;
+
+namespace VoltixClient.App;
+
+/// <summary>Il punto di partenza del launcher.</summary>
+internal static class Program
+{
+    /// <summary>Pagine che si possono aprire con --pagina.</summary>
+    public static readonly string[] Pagine = ["home", "amici", "cosmetici", "skin", "versioni", "mod", "impostazioni", "account"];
+
+    /// <summary>Legge "--pagina account" dagli argomenti. Restituisce null se non c'è o non è valida.</summary>
+    public static string? LeggiPagina(string[] args)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i].Equals("--pagina", StringComparison.OrdinalIgnoreCase))
+            {
+                var p = args[i + 1].Trim().ToLowerInvariant();
+                return Pagine.Contains(p) ? p : null;
+            }
+        }
+        return null;
+    }
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        // 1) Launcher già aperto? Gli passiamo gli argomenti e ci chiudiamo.
+        using var istanza = new IstanzaSingola();
+        if (!istanza.EPrima)
+        {
+            if (IstanzaSingola.MandaAllaPrima(args)) return;
+            // Se la prima non risponde (bloccata?) partiamo comunque.
+        }
+
+        ApplicationConfiguration.Initialize();
+
+        // 2) WebView2 c'è? Senza non possiamo mostrare l'interfaccia.
+        try
+        {
+            CoreWebView2Environment.GetAvailableBrowserVersionString();
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            var scelta = MessageBox.Show(
+                "Per funzionare VoltixClient ha bisogno di \"Microsoft Edge WebView2\", che su questo PC manca.\n\n" +
+                "Vuoi aprire la pagina per scaricarlo? (È gratis e ufficiale Microsoft.)\n" +
+                "https://go.microsoft.com/fwlink/p/?LinkId=2124703",
+                "VoltixClient", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (scelta == DialogResult.Yes)
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://go.microsoft.com/fwlink/p/?LinkId=2124703") { UseShellExecute = true });
+                }
+                catch { }
+            }
+            return;
+        }
+
+        var finestra = new FinestraPrincipale(LeggiPagina(args) ?? "home");
+        istanza.ArgomentiRicevuti += a => finestra.RiceviArgomenti(a);
+        istanza.Ascolta();
+        Application.Run(finestra);
+    }
+}

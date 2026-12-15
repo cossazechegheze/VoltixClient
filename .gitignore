@@ -1,0 +1,35 @@
+# File generati da Gradle
+.gradle/
+build/
+out/
+classes/
+bin/
+
+# Cartella del gioco di prova (runClient): mondi, log, opzioni
+run/
+
+# Pacchetti finali (si ricreano con build.bat)
+dist/
+
+# File degli editor (IntelliJ, Eclipse, VS Code)
+.idea/
+*.iml
+*.ipr
+*.iws
+.eclipse/
+.classpath
+.project
+.settings/
+.vscode/
+
+# File di sistema
+Thumbs.db
+desktop.ini
+
+# Log e file personali
+*.log
+
+# File generati da .NET
+obj/
+*.user
+TestResults/

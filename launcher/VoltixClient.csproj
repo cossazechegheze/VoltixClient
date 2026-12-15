@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Il launcher VoltixClient: finestra WinForms + WebView2 (l'interfaccia è in wwwroot). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>VoltixClient</AssemblyName>
+    <RootNamespace>VoltixClient</RootNamespace>
+    <Version>2.0.0</Version>
+    <FileVersion>2.0.0.0</FileVersion>
+    <Product>VoltixClient</Product>
+    <Company>VoltixClient</Company>
+    <Description>Launcher di VoltixClient</Description>
+    <ApplicationIcon>..\app\icona\voltixclient.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SatelliteResourceLanguages>it;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- Le sottocartelle sono altri progetti: non vanno compilate qui dentro. -->
+  <ItemGroup>
+    <Compile Remove="Core\**;Test\**;ProvaAvvio\**;wwwroot\**;bin\**;obj\**" />
+    <None Remove="Core\**;Test\**;ProvaAvvio\**" />
+    <EmbeddedResource Remove="Core\**;Test\**;ProvaAvvio\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="Core\VoltixClient.Core.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <!-- L'interfaccia (wwwroot) resta in una cartella vera accanto all'exe: WebView2 ne ha bisogno. -->
+  <ItemGroup>
+    <None Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <Import Project="ContenutiApp.props" />
+
+  <!-- Usiamo WebView2 per WinForms: la parte WPF non serve e crea un conflitto con WindowsBase. -->
+  <Target Name="TogliWebView2Wpf" AfterTargets="ResolvePackageAssets;ResolveLockFileReferences" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Sicurezza: solo i nostri file; immagini anche dai siti di Mojang/Voltix -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' data: blob:; font-src 'self' data:">
+  <title>VoltixClient</title>
+  <link rel="stylesheet" href="css/stile.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ============ BARRA IN ALTO (si trascina per spostare la finestra) ============ -->
+  <header class="barra-titolo" id="barraTitolo">
+    <div class="marchio">
+      <img src="img/logo.png" alt="">
+      <span class="scritta">VOLTIX</span>
+      <span class="chip-java">JAVA</span>
+    </div>
+    <div class="spazio"></div>
+    <div class="banner-aggiornamento" id="bannerAggiornamento">
+      <span id="testoAggiornamento"></span>
+      <button class="pulsante primario piccolo" id="pulsanteAggiorna" data-i18n="aggiorna">Aggiorna</button>
+    </div>
+    <div class="pulsanti-finestra">
+      <button id="btnMinimizza" data-i18n-title="minimizza" title="Riduci a icona"><i data-icona="minimizza"></i></button>
+      <button id="btnMassimizza" data-i18n-title="massimizza" title="Ingrandisci"><i data-icona="massimizza"></i></button>
+      <button id="btnChiudi" class="chiudi" data-i18n-title="chiudi" title="Chiudi"><i data-icona="chiudi"></i></button>
+    </div>
+  </header>
+
+  <!-- ============ BARRA LATERALE ============ -->
+  <nav class="laterale">
+    <div class="menu" id="menu">
+      <button class="voce-menu attiva" data-pagina="home"><i data-icona="home"></i><span data-i18n="menu.home">Home</span></button>
+      <button class="voce-menu" data-pagina="amici"><i data-icona="amici"></i><span data-i18n="menu.amici">Amici</span><span class="contatore" id="contatoreAmici">0</span></button>
+      <button class="voce-menu" data-pagina="cosmetici"><i data-icona="cosmetici"></i><span data-i18n="menu.cosmetici">Cosmetici</span></button>
+      <button class="voce-menu" data-pagina="skin"><i data-icona="skin"></i><span data-i18n="menu.skin">Skin</span></button>
+      <button class="voce-menu" data-pagina="versioni"><i data-icona="versioni"></i><span data-i18n="menu.versioni">Versioni</span></button>
+      <button class="voce-menu" data-pagina="mod"><i data-icona="mod"></i><span data-i18n="menu.mod">Mod</span></button>
+      <button class="voce-menu" data-pagina="impostazioni"><i data-icona="impostazioni"></i><span data-i18n="menu.impostazioni">Impostazioni</span></button>
+      <button class="voce-menu" data-pagina="account"><i data-icona="account"></i><span data-i18n="menu.account">Account</span></button>
+    </div>
+    <div class="spazio"></div>
+    <div class="scheda-giocatore" id="schedaGiocatore" data-vai="account">
+      <canvas class="testa testa-media" id="testaLaterale" width="8" height="8"></canvas>
+      <div class="testi">
+        <div class="nome" id="nomeLaterale">—</div>
+        <div class="sotto" id="uuidLaterale"></div>
+      </div>
+      <span class="pallino" id="pallinoLaterale"></span>
+    </div>
+    <div class="versione-app" id="versioneApp">V2.0.0 · WINDOWS</div>
+  </nav>
+
+  <!-- ============ CONTENUTO ============ -->
+  <main class="contenuto" id="contenuto">
+
+    <!-- ---------------- HOME ---------------- -->
+    <section class="pagina visibile" id="pagina-home">
+      <div class="home-griglia">
+        <div class="vetro eroe">
+          <span class="chip"><i data-icona="fulmine"></i><span data-i18n="home.chip">MINECRAFT JAVA EDITION</span></span>
+          <h2 data-i18n="home.titolo">Pronto quando vuoi.</h2>
+          <p class="sottotitolo" data-i18n="home.sottotitolo">Un clic. Ogni versione. Ottimizzata per il tuo PC.</p>
+
+          <div class="scelte">
+            <div class="selettore-versione" id="selettoreVersione" tabindex="0" role="button">
+              <div class="icona"><i data-icona="versioni"></i></div>
+              <div>
+                <div class="etichetta" data-i18n="home.versioneScelta">Versione scelta</div>
+                <div class="valore" id="valoreVersione">1.8.9</div>
+              </div>
+              <i data-icona="giu" class="freccia"></i>
+              <div class="tendina" id="tendinaVersioni"></div>
+            </div>
+            <div class="segmentato" id="sceltaEdizione">
+              <button data-tipo="vanilla" data-i18n="home.vanilla">Vanilla</button>
+              <button data-tipo="voltix" class="attivo" data-i18n="home.voltix">Voltix Edition</button>
+            </div>
+          </div>
+
+          <div class="contenitore-gioca">
+            <button class="gioca" id="pulsanteGioca">
+              <span class="cerchio" id="cerchioGioca"><i data-icona="gioca"></i></span>
+              <span>
+                <span class="titolo" id="testoGioca" data-i18n="home.gioca">GIOCA</span>
+                <div class="sottoriga" id="sottorigaGioca">1.8.9 · Voltix Edition</div>
+              </span>
+              <span class="menu-gioca" id="menuGioca" role="button" tabindex="0" data-i18n-title="home.altreAzioni" title="Altre azioni"><i data-icona="giu"></i></span>
+            </button>
+            <div class="tendina" id="tendinaGioca">
+              <button data-azione="cartella"><i data-icona="cartella"></i><span data-i18n="home.apriCartella">Apri cartella di gioco</span></button>
+              <button data-azione="ripara"><i data-icona="ripara"></i><span data-i18n="home.ripara">Ripara questa versione</span></button>
+              <button data-azione="log"><i data-icona="log"></i><span data-i18n="home.apriLog">Apri i log</span></button>
+            </div>
+          </div>
+
+          <div class="avanzamento nascosto" id="avanzamento">
+            <div class="passi">
+              <div class="passo" data-passo="download"><span class="num">1</span><span data-i18n="passo.download">Download</span></div>
+              <div class="linea"></div>
+              <div class="passo" data-passo="java"><span class="num">2</span><span data-i18n="passo.java">Java</span></div>
+              <div class="linea"></div>
+              <div class="passo" data-passo="avvio"><span class="num">3</span><span data-i18n="passo.avvio">Avvio</span></div>
+            </div>
+            <div class="barra"><div id="barraAvanzamento"></div></div>
+            <div class="dettagli-avanzamento">
+              <span class="file" id="fileAvanzamento"></span>
+              <span class="perc" id="percAvanzamento">0%</span>
+            </div>
+          </div>
+
+          <div class="riga-errore nascosto" id="rigaErrore">
+            <span class="punto"></span>
+            <strong data-i18n="errore.titolo">Qualcosa è andato storto</strong>
+            <span class="motivo" id="motivoErrore"></span>
+            <a id="apriLogErrore" data-i18n="errore.apriLog">Apri i log</a>
+          </div>
+
+          <p class="suggerimento" data-i18n="home.suggerimento">Il primo avvio scarica il gioco. Una barra di avanzamento mostra ogni passo.</p>
+        </div>
+
+        <div class="colonna-destra">
+          <div class="vetro scheda-laterale">
+            <div class="riga tra">
+              <span class="etichetta" data-i18n="home.accountAttivo">Account attivo</span>
+              <a data-vai="account" data-i18n="menu.account">Account</a>
+            </div>
+            <div id="accountHome"></div>
+          </div>
+
+          <div class="vetro scheda-laterale">
+            <div class="riga tra">
+              <span class="etichetta" data-i18n="home.prestazioni">Prestazioni</span>
+              <span class="badge accento" id="badgePrestazioni">BILANCIATO</span>
+            </div>
+            <div class="prestazione">
+              <div class="icona"><i data-icona="memoria"></i></div>
+              <div class="corpo">
+                <div class="riga tra"><span data-i18n="home.memoria">Memoria</span><span class="valore" id="valoreMemoriaHome">2 GB</span></div>
+                <input type="range" id="memoriaHome" min="1024" max="8192" step="512">
+              </div>
+            </div>
+            <div class="prestazione">
+              <div class="icona"><i data-icona="cpu"></i></div>
+              <div class="corpo">
+                <div class="riga tra"><span data-i18n="home.consigliata">Consigliata</span><span class="badge" id="badgeConsigliata"></span></div>
+                <div class="muto piccolo" id="testoConsigliata"></div>
+              </div>
+            </div>
+            <button class="pulsante largo" data-vai="impostazioni"><i data-icona="impostazioni"></i><span data-i18n="menu.impostazioni">Impostazioni</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="vetro notizie">
+        <div class="riga tra">
+          <span class="etichetta" data-i18n="notizie.etichetta">Ultime notizie</span>
+          <a id="linkNotizie" data-i18n-title="notizie.tutte" title="Tutte le notizie"><i data-icona="esterno" style="width:18px;height:18px"></i></a>
+        </div>
+        <h3 data-i18n="notizie.titolo">Le novità di Minecraft</h3>
+        <div class="griglia-notizie" id="grigliaNotizie"></div>
+      </div>
+    </section>
+
+    <!-- ---------------- AMICI ---------------- -->
+    <section class="pagina" id="pagina-amici">
+      <div class="intestazione">
+        <div><h1 data-i18n="amici.titolo">Amici</h1><p data-i18n="amici.sottotitolo">Gioca con i tuoi amici che usano VoltixClient.</p></div>
+        <button class="pulsante" id="aggiornaAmici"><i data-icona="aggiorna"></i><span data-i18n="aggiorna">Aggiorna</span></button>
+      </div>
+      <div id="contenutoAmici"></div>
+    </section>
+
+    <!-- ---------------- COSMETICI ---------------- -->
+    <section class="pagina" id="pagina-cosmetici">
+      <div class="intestazione">
+        <div><h1 data-i18n="cosmetici.titolo">Cosmetici</h1><p data-i18n="cosmetici.sottotitolo">Fatti riconoscere dagli altri giocatori Voltix.</p></div>
+      </div>
+      <div id="contenutoCosmetici"></div>
+    </section>
+
+    <!-- ---------------- SKIN ---------------- -->
+    <section class="pagina" id="pagina-skin">
+      <div class="intestazione">
+        <div><h1 data-i18n="skin.titolo">Skin</h1><p data-i18n="skin.sottotitolo">Guarda e cambia l'aspetto del tuo personaggio.</p></div>
+      </div>
+      <div id="contenutoSkin"></div>
+    </section>
+
+    <!-- ---------------- VERSIONI ---------------- -->
+    <section class="pagina" id="pagina-versioni">
+      <div class="intestazione">
+        <div><h1 data-i18n="versioni.titolo">Versioni</h1><p data-i18n="versioni.sottotitolo">Le versioni che puoi avviare. "Ripara" ricontrolla tutti i file.</p></div>
+      </div>
+      <div class="vetro scheda"><div class="elenco" id="elencoVersioni"></div></div>
+    </section>
+
+    <!-- ---------------- MOD ---------------- -->
+    <section class="pagina" id="pagina-mod">
+      <div class="intestazione">
+        <div><h1 data-i18n="mod.titolo">Mod</h1><p data-i18n="mod.sottotitolo">Accendi o spegni le mod di Voltix Edition. Le scelte valgono dal prossimo avvio.</p></div>
+      </div>
+      <div id="contenutoMod"></div>
+    </section>
+
+    <!-- ---------------- IMPOSTAZIONI ---------------- -->
+    <section class="pagina" id="pagina-impostazioni">
+      <div class="intestazione">
+        <div><h1 data-i18n="imp.titolo">Impostazioni</h1><p data-i18n="imp.sottotitolo">Le scelte vengono salvate subito.</p></div>
+      </div>
+      <div class="griglia-2">
+        <div class="vetro scheda">
+          <div class="titolo-sezione etichetta" data-i18n="imp.gioco">Gioco</div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.memoria">Memoria</div><div class="descrizione" id="descrMemoria"></div></div>
+            <div class="memoria-controllo"><input type="range" id="memoriaImp" min="1024" max="8192" step="512"><span class="valore" id="valoreMemoriaImp"></span></div>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.java">Java automatico</div><div class="descrizione" id="descrJava" data-i18n="imp.javaDescr">Il launcher scarica e usa la versione giusta di Java.</div></div>
+            <div class="controllo">
+              <button class="pulsante piccolo nascosto" id="scegliJava" data-i18n="imp.scegliJava">Scegli javaw.exe</button>
+              <label class="interruttore"><input type="checkbox" id="javaAutomatico"><span></span></label>
+            </div>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.risoluzione">Risoluzione</div><div class="descrizione" data-i18n="imp.risoluzioneDescr">Grandezza della finestra del gioco.</div></div>
+            <div class="controllo">
+              <input class="campo numero" type="number" id="larghezza" min="640" max="7680">
+              <span class="muto">×</span>
+              <input class="campo numero" type="number" id="altezza" min="480" max="4320">
+            </div>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.schermoIntero">Schermo intero</div></div>
+            <label class="interruttore"><input type="checkbox" id="schermoIntero"><span></span></label>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.dopoAvvio">Dopo l'avvio</div><div class="descrizione" data-i18n="imp.dopoAvvioDescr">Cosa fa il launcher quando parte il gioco.</div></div>
+            <div class="segmentato scelta-tre" id="dopoAvvio">
+              <button data-valore="chiudi" data-i18n="imp.chiudi">Chiudi</button>
+              <button data-valore="riduci" data-i18n="imp.riduci">Riduci a icona</button>
+              <button data-valore="resta" data-i18n="imp.resta">Resta aperto</button>
+            </div>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.online">Funzioni online Voltix</div><div class="descrizione" data-i18n="imp.onlineDescr">Amici, cosmetici e logo Voltix accanto al nome. Spente: VoltixClient non contatta mai il server Voltix.</div></div>
+            <label class="interruttore"><input type="checkbox" id="funzioniOnline"><span></span></label>
+          </div>
+        </div>
+
+        <div class="vetro scheda">
+          <div class="titolo-sezione etichetta" data-i18n="imp.launcher">Launcher</div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.lingua">Lingua</div></div>
+            <div class="segmentato scelta-due" id="lingua">
+              <button data-valore="it">Italiano</button>
+              <button data-valore="en">English</button>
+            </div>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.cartella">Cartella dati</div><div class="descrizione mono" id="cartellaDati"></div></div>
+            <div class="controllo">
+              <button class="pulsante piccolo" id="apriCartella"><i data-icona="cartella"></i><span data-i18n="imp.apri">Apri cartella</span></button>
+              <button class="pulsante piccolo" id="cambiaCartella" data-i18n="imp.cambia">Cambia</button>
+            </div>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.aggiornamenti">Aggiornamenti</div><div class="descrizione" id="descrAggiornamenti"></div></div>
+            <button class="pulsante piccolo" id="controllaAggiornamenti"><i data-icona="aggiorna"></i><span data-i18n="imp.controlla">Controlla aggiornamenti</span></button>
+          </div>
+          <div class="riga-impostazione">
+            <div class="testi"><div class="titolo" data-i18n="imp.problema">Hai un problema?</div><div class="descrizione" data-i18n="imp.problemaDescr">Crea sul Desktop un file con i log (senza dati privati) da mandare a chi ti aiuta.</div></div>
+            <button class="pulsante piccolo" id="segnala"><i data-icona="bug"></i><span data-i18n="imp.segnala">Segnala un problema</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------- ACCOUNT ---------------- -->
+    <section class="pagina" id="pagina-account">
+      <div class="intestazione">
+        <div><h1 data-i18n="acc.titolo">Account</h1><p data-i18n="acc.sottotitolo">I tuoi account Microsoft. L'accesso avviene nel browser, in modo sicuro.</p></div>
+        <button class="pulsante primario" id="aggiungiAccount"><i data-icona="utente_piu"></i><span data-i18n="acc.aggiungi">Aggiungi account Microsoft</span></button>
+      </div>
+      <div class="vetro scheda"><div class="elenco" id="elencoAccount"></div></div>
+    </section>
+  </main>
+</div>
+
+<div class="notifiche" id="notifiche"></div>
+<div class="sfondo-modale" id="modale">
+  <div class="vetro modale">
+    <h3 id="modaleTitolo"></h3>
+    <p id="modaleTesto"></p>
+    <div class="riga">
+      <button class="pulsante" id="modaleNo" data-i18n="annulla">Annulla</button>
+      <button class="pulsante primario" id="modaleSi" data-i18n="conferma">Conferma</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/icone.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/ponte.js"></script>
+<script src="lib/skinview3d/skinview3d.bundle.js"></script>
+<script src="js/teste.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

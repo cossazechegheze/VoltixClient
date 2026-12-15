@@ -1,0 +1,32 @@
+VOLTIXCLIENT 2.0.0 - LICENZE DEI COMPONENTI INCLUSI
+==================================================
+
+VoltixClient (il launcher VoltixClient.exe, l'installatore e la mod
+mods\voltixclient-2.0.0+1.8.9.jar) e' distribuito con licenza MIT.
+Testo: licenze\VoltixClient-LICENSE.txt
+
+Componenti di altri progetti inclusi, NON modificati:
+
+1) Dentro VoltixClient.exe e wwwroot\ - licenza MIT (testo: licenze\MIT-componenti.txt)
+   CmlLib.Core, CmlLib.Core.Auth.Microsoft, XboxAuthNet, MSAL.NET,
+   runtime .NET 10, skinview3d, three.js (elenco completo nel file).
+
+2) Microsoft WebView2 SDK 1.0.4402.50 (Microsoft.Web.WebView2.*.dll)
+   Licenza: licenze\WebView2-LICENSE.txt
+   Il motore WebView2 vero e' quello gia' installato in Windows (non e' incluso).
+
+3) Legacy Fabric API 1.13.3 - mods\legacy-fabric-api-1.13.3.jar
+   Origine: https://github.com/Legacy-Fabric/fabric/releases
+   Licenza: Apache License 2.0 - licenze\LegacyFabricAPI-LICENSE.txt
+
+4) Legacy Fixes 1.0.1 - mods\legacy-fixes-1.0.1.jar
+   Origine: istanza ufficiale di Legacy Fabric (https://legacyfabric.net/)
+   Licenza: Apache License 2.0 - licenze\LegacyFixes-LICENSE.txt
+   Sorgente: https://github.com/Legacy-Fabric/legacy-fixes
+
+Minecraft, Java, Fabric Loader e le librerie del gioco NON sono inclusi: li
+scarica il launcher dai server ufficiali (Mojang, Fabric/Legacy Fabric) al
+primo avvio, dopo l'accesso con un account Microsoft che possiede Minecraft.
+
+VoltixClient non e' un prodotto ufficiale di Minecraft. Non approvato da
+Mojang o Microsoft, ne' associato a loro.

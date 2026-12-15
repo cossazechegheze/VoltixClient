@@ -1,0 +1,6 @@
+# Copia questo file come ".dev.vars" per provare il server sul tuo computer (npm run dev).
+# Il segreto vero di produzione si imposta con: npx wrangler secret put SEGRETO_TOKEN
+SEGRETO_TOKEN=scrivi-qui-una-frase-lunga-e-segreta
+# Modalità prova: permette POST /v1/prova/registra per creare giocatori finti.
+# SOLO sul tuo computer! Non metterla mai in wrangler.jsonc.
+MODALITA_PROVA=1

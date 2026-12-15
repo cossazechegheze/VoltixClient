@@ -1,0 +1,12 @@
+<Project>
+  <!-- File di dati che devono stare accanto all'exe (condivisi da launcher e ProvaAvvio). -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)versioni.json" Link="versioni.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="$(MSBuildThisFileDirectory)..\src\main\resources\assets\voltixclient\moduli.json" Link="moduli.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="$(MSBuildThisFileDirectory)profili\*.json" Link="profili\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- Anteprima del mantello: presa dalla mod, se il file esiste. -->
+    <None Include="$(MSBuildThisFileDirectory)..\src\main\resources\assets\voltixclient\mantello.png" Link="wwwroot\img\mantello.png"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\src\main\resources\assets\voltixclient\mantello.png')"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>

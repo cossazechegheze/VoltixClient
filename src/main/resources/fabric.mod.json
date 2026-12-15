@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "voltixclient",
+  "version": "${version}",
+  "name": "VoltixClient",
+  "description": "Mod client per Minecraft 1.8.9: HUD, zoom e menu moderno. Solo funzioni estetiche e informative.",
+  "authors": [
+    "VoltixClient"
+  ],
+  "license": "MIT",
+  "icon": "assets/voltixclient/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.voltixclient.VoltixClient"
+    ]
+  },
+  "mixins": [
+    "voltixclient.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "1.8.9",
+    "legacy-fabric-api": "*"
+  }
+}

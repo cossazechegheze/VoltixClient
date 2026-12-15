@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Prove automatiche (xUnit). Si avviano con:  dotnet test Test\VoltixClient.Test.csproj -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\VoltixClient.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- La prova di installazione reale è la stessa di ProvaAvvio (parte solo con VOLTIX_PROVA_INSTALLAZIONE). -->
+    <Compile Include="..\ProvaAvvio\ProvaInstallazione.cs" Link="ProvaInstallazione.cs" />
+  </ItemGroup>
+  <Import Project="..\ContenutiApp.props" />
+</Project>

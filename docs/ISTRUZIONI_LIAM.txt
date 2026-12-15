@@ -1,0 +1,10 @@
+VOLTIXCLIENT 2.0 - 1. Fai doppio clic su "VoltixClient-Setup-2.0.0.exe", premi "Installa" e poi "Fine" (niente permessi da amministratore).
+2. Se Windows dice "PC protetto": "Ulteriori informazioni" > "Esegui comunque". Se lo blocca del tutto, usa lo zip "installazione-alternativa".
+3. Se avevi la versione 1.0 (con Prism), mondi, screenshot e impostazioni delle mod passano da soli nella nuova versione.
+4. Apri VoltixClient dall'icona col fulmine, vai su Account e accedi con il tuo account Microsoft (la pagina ufficiale Microsoft).
+5. Se esce "VoltixClient è in attesa di approvazione da Mojang", Mojang non ha ancora approvato l'app: riprova tra qualche giorno.
+6. In Home scegli "Voltix Edition" e premi GIOCA. La prima volta scarica il gioco: aspetta qualche minuto.
+7. In partita premi Shift destro per il menu Voltix. Su Hypixel alcune mod (come Freelook) si spengono da sole: è normale.
+8. Nella pagina Mod del launcher accendi e spegni le mod; in Impostazioni puoi spegnere le funzioni online.
+9. Se qualcosa non va: Impostazioni > "Segnala un problema" crea uno zip sul Desktop da mandare a chi ti aiuta.
+10. Per togliere VoltixClient: Impostazioni di Windows > App installate > VoltixClient > Disinstalla.

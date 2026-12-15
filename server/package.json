@@ -1,0 +1,20 @@
+{
+  "name": "voltix-server",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "deploy": "wrangler deploy",
+    "db:migra": "wrangler d1 migrations apply voltix --remote",
+    "tipi": "wrangler types",
+    "mantello": "node scripts/crea-mantello.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}

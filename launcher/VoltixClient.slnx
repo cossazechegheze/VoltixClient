@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="VoltixClient.csproj" />
+  <Project Path="Core/VoltixClient.Core.csproj" />
+  <Project Path="ProvaAvvio/ProvaAvvio.csproj" />
+  <Project Path="Test/VoltixClient.Test.csproj" />
+</Solution>
