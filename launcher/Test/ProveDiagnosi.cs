@@ -285,3 +285,23 @@ public class ProveDiagnosi
         try { Assert.Equal(contenuto, await File.ReadAllBytesAsync(file)); } finally { File.Delete(file); }
     }
 }
+
+public class ProveAutoverifica
+{
+    /// <summary>La stessa autoverifica che GitHub Actions esegue sul launcher pubblicato.</summary>
+    [Fact]
+    public void Autoverifica_SessioneCompleta()
+    {
+        var rapporto = Path.Combine(Path.GetTempPath(), "voltix-autoverifica-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            Autoverifica.Esegui(rapporto);
+            var testo = File.ReadAllText(rapporto);
+            Assert.Contains("OK   sessione completa", testo);
+            Assert.Contains("OK   impostazioni.json", testo);
+            Assert.Contains("OK   cache MSAL", testo);
+            Assert.DoesNotContain("NotSupportedException", testo);
+        }
+        finally { File.Delete(rapporto); }
+    }
+}

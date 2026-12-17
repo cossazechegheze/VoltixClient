@@ -87,6 +87,18 @@ jobs:
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: build/app
 
+      # ---------------- Autoverifica sul launcher PUBBLICATO ----------------
+      # Lo stesso VoltixClient.exe che finisce nella release (già firmato, se c'è SignPath):
+      # salva e rilegge una sessione finta completa (JEToken, profilo, token Xbox, MSAL) nell'archivio
+      # cifrato, impostazioni, config delle mod... Se qualcosa non va il job si ferma e la release NON parte.
+      - name: Autoverifica del launcher pubblicato
+        shell: pwsh
+        run: |
+          $rapporto = Join-Path $env:RUNNER_TEMP 'autoverifica.txt'
+          $p = Start-Process -FilePath (Resolve-Path 'build/app/VoltixClient.exe') -ArgumentList "--autoverifica `"$rapporto`"" -Wait -PassThru
+          if (Test-Path $rapporto) { Get-Content $rapporto } else { Write-Host 'Nessun rapporto scritto.' }
+          if ($p.ExitCode -ne 0) { throw "Autoverifica fallita (codice $($p.ExitCode)): niente release." }
+
       - name: Installer, zip e SHA-256
         shell: pwsh
         run: ./tools/costruisci.ps1 -SoloInstaller

@@ -1,11 +1,15 @@
 using CmlLib.Core.Auth;
 using CmlLib.Core.Auth.Microsoft;
+using CmlLib.Core.Auth.Microsoft.Serialization;
 using CmlLib.Core.Auth.Microsoft.Sessions;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Identity.Client;
 using XboxAuthNet.Game.Accounts;
 using XboxAuthNet.Game.Msal;
 using XboxAuthNet.Game.Msal.OAuth;
 using XboxAuthNet.Game.XboxAuth;
+using XboxAuthNet.Game.Serialization;
 
 namespace VoltixClient.Core.Accesso;
 
@@ -69,8 +73,7 @@ public sealed class GestoreAccount
         AttivaCacheCifrata(_msal.UserTokenCache, _percorsi.FileMsal);
 
         var archivio = new ArchivioProtetto(_percorsi.FileAccount);
-        var elenco = new JsonXboxGameAccountManager(
-            archivio, JEGameAccount.FromSessionStorage, JsonXboxGameAccountManager.DefaultSerializerOption);
+        var elenco = new JsonXboxGameAccountManager(archivio, JEGameAccount.FromSessionStorage, OpzioniArchivio);
 
         _gestore = new JELoginHandlerBuilder()
             .WithHttpClient(_http)
@@ -80,6 +83,23 @@ public sealed class GestoreAccount
             .WithAccountManager(elenco)
             .Build();
     }
+
+    /// <summary>
+    /// Come salvare gli account in JSON. La libreria usa dei "dizionari" di tipi già pronti:
+    ///  1) MicrosoftAuthJsonContext (Minecraft: JEToken, JEProfile…) — CmlLib lo mette nella sua
+    ///     configurazione predefinita (JELoginHandlerBuilder.cs), noi l'avevamo perso: errore della 2.0.1;
+    ///  2) XboxGameJsonContext (token Xbox, dati MSAL, date);
+    ///  3) per sicurezza, alla fine, il risolutore "a riflessione" di .NET (DefaultJsonTypeInfoResolver):
+    ///     se un giorno la libreria salvasse un tipo nuovo che non è nei dizionari, funziona lo stesso
+    ///     invece di bloccare l'accesso. Il launcher non usa il trimming, quindi la riflessione c'è sempre.
+    /// </summary>
+    public static JsonSerializerOptions OpzioniArchivio { get; } = new(JsonXboxGameAccountManager.DefaultSerializerOption)
+    {
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(
+            MicrosoftAuthJsonContext.Default,
+            XboxGameJsonContext.Default,
+            new DefaultJsonTypeInfoResolver()),
+    };
 
     /// <summary>La cache di MSAL viene letta/scritta cifrata in msal.dat.</summary>
     private static void AttivaCacheCifrata(ITokenCache cache, string file)
@@ -101,6 +121,9 @@ public sealed class GestoreAccount
     }
 
     private JELoginHandler Gestore => _gestore ?? throw new InvalidOperationException("Chiama prima Inizializza().");
+
+    /// <summary>L'elenco degli account com'è salvato (serve all'autoverifica e ai test).</summary>
+    public IXboxGameAccountManager ArchivioAccount => Gestore.AccountManager;
 
     /// <summary>Tutti gli account salvati (dal più usato di recente).</summary>
     public List<InfoAccount> Elenco()

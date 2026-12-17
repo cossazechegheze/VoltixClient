@@ -129,4 +129,59 @@ public class ProveAccesso
         }
         finally { File.Delete(file); }
     }
+
+    /// <summary>
+    /// L'errore trovato da Liam con la 2.0.1 ("JsonTypeInfo metadata for type JEToken was not provided"):
+    /// salvare un account con token e profilo Minecraft deve funzionare, e poi rileggerlo.
+    /// </summary>
+    [Fact]
+    public void ArchivioAccount_SalvaTokenEProfiloMinecraft()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "voltix-prova-" + Guid.NewGuid() + ".dat");
+        try
+        {
+            static XboxAuthNet.Game.Accounts.JsonXboxGameAccountManager Elenco(string f, System.Text.Json.JsonSerializerOptions o) =>
+                new(new ArchivioProtetto(f), JEGameAccount.FromSessionStorage, o);
+            // L'identificativo dell'account è lo "UserHash" di Xbox: senza, l'account non viene salvato.
+            static void TokenXbox(XboxAuthNet.Game.SessionStorages.ISessionStorage s) =>
+                XboxSessionSource.Default.Set(s, new XboxAuthTokens
+                {
+                    XstsToken = new XboxAuthResponse { Token = "xsts-finto", XuiClaims = new XboxAuthXuiClaims { UserHash = "hash-finto" } },
+                });
+
+            // Con le opzioni vecchie (senza dizionario dei tipi) il salvataggio fallisce: è l'errore della 2.0.1.
+            // Usiamo opzioni NUOVE, come al primo avvio del launcher vero (quelle condivise possono essere
+            // già state "riempite" da altri test e nascondere il problema).
+            var opzioniVecchie = new System.Text.Json.JsonSerializerOptions
+            {
+                WriteIndented = false,
+                DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            };
+            var vecchio = Elenco(file + ".vecchio", opzioniVecchie);
+            _ = vecchio.GetAccounts(); // carica il file (come fa il launcher) prima di aggiungere
+            var av = vecchio.NewAccount();
+            TokenXbox(av.SessionStorage);
+            JETokenSource.Default.Set(av.SessionStorage, new JEToken { AccessToken = "token-finto", ExpiresOn = DateTime.UtcNow.AddHours(1) });
+            // Salvando, la libreria scrive il token con il "dizionario" di Xbox, che non conosce JEToken:
+            // NotSupportedException, esattamente l'errore arrivato da Liam.
+            JEProfileSource.Default.Set(av.SessionStorage, new JEProfile { UUID = "0123456789abcdef0123456789abcdef", Username = "Prova" });
+            var errore = Assert.Throws<NotSupportedException>(() => vecchio.SaveAccounts());
+            Assert.Contains("JEToken", errore.Message);
+
+            // Con le opzioni giuste funziona.
+            var elenco = Elenco(file, GestoreAccount.OpzioniArchivio);
+            _ = elenco.GetAccounts();
+            var a = elenco.NewAccount();
+            TokenXbox(a.SessionStorage);
+            JETokenSource.Default.Set(a.SessionStorage, new JEToken { AccessToken = "token-finto", ExpiresOn = DateTime.UtcNow.AddHours(1) });
+            JEProfileSource.Default.Set(a.SessionStorage, new JEProfile { UUID = "0123456789abcdef0123456789abcdef", Username = "Prova" });
+            elenco.SaveAccounts();
+
+            var riletto = Elenco(file, GestoreAccount.OpzioniArchivio).GetAccounts().OfType<JEGameAccount>().Single();
+            Assert.Equal("token-finto", riletto.Token?.AccessToken);
+            Assert.Equal("Prova", riletto.Profile?.Username);
+            Assert.DoesNotContain("token-finto", File.ReadAllText(file)); // sul disco resta cifrato
+        }
+        finally { File.Delete(file); File.Delete(file + ".vecchio"); }
+    }
 }

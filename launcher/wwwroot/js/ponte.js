@@ -113,7 +113,7 @@ const finto = (() => {
       case "inizio":
         setTimeout(() => emetti("presenza", { richieste: 1 }), 800);
         return {
-          versione: "2.0.1", pagina: new URLSearchParams(location.search).get("pagina") || "home",
+          versione: "2.0.2", pagina: new URLSearchParams(location.search).get("pagina") || "home",
           regioneNonClient: true, massimizzata: false, ramTotaleMb: 16384, memoriaConsigliataMb: 4096,
           impostazioni: stato.impostazioni, versioni: stato.versioni, account: elencoAccount(), inGioco: false,
         };

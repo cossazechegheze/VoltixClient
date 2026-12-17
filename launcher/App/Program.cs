@@ -25,6 +25,15 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // 0) Modalità di prova: "--autoverifica [rapporto.txt]" controlla salvataggi e file del programma
+        //    con dati finti, senza finestre, ed esce con 0 (tutto ok) o 1 (errore). La usa GitHub Actions.
+        var iProva = Array.FindIndex(args, a => a.Equals("--autoverifica", StringComparison.OrdinalIgnoreCase));
+        if (iProva >= 0)
+        {
+            Environment.Exit(VoltixClient.Core.Autoverifica.Esegui(iProva + 1 < args.Length ? args[iProva + 1] : null));
+            return;
+        }
+
         // 1) Launcher già aperto? Gli passiamo gli argomenti e ci chiudiamo.
         using var istanza = new IstanzaSingola();
         if (!istanza.EPrima)
