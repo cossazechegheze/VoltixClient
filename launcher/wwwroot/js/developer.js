@@ -2,11 +2,16 @@
 // (il controllo vero lo fa il server a ogni operazione: qui c'è solo l'interfaccia).
 "use strict";
 
-const DEV = { attivo: false, email: null, scheda: "sviluppatori", notiziaInModifica: null };
+const DEV = { attivo: false, email: null, nome: null, uuid: null, corona: true, scheda: "sviluppatori", notiziaInModifica: null };
 
 function mostraDeveloper(d) {
   DEV.attivo = !!(d && d.attivo);
   DEV.email = DEV.attivo ? d.email : null;
+  DEV.nome = DEV.attivo ? d.nome || null : null;
+  DEV.uuid = DEV.attivo ? d.uuid || null : null;
+  DEV.corona = DEV.attivo ? d.corona !== false : true;
+  const interruttore = $("#devMostraCorona");
+  if (interruttore) { interruttore.checked = DEV.corona; interruttore.disabled = !DEV.uuid; }
   $("#voceDeveloper").classList.toggle("nascosto", !DEV.attivo);
   if (!DEV.attivo && S.pagina === "developer") vaiA("home");
 }
@@ -34,17 +39,18 @@ function caricaDeveloper() {
 // ---------------------------------------------------------------------------
 async function schedaSviluppatori() {
   const [elenco, registro] = await Promise.all([ponte.chiama("dev.sviluppatori"), ponte.chiama("dev.registro")]);
-  const nomiAzione = { creato: "è il primo developer (creato dal server)", aggiunto: "è stato aggiunto", tolto: "si è tolto" };
+  const nomiAzione = { creato: "è il primo developer (creato dal server)", aggiunto: "è stato aggiunto", tolto: "si è tolto", collegato: "ha collegato il suo account Minecraft" };
   $("#contenutoDev").innerHTML = `
     <div class="dev-griglia">
       <div class="vetro scheda">
         <div class="titolo-sezione etichetta">Developer (${elenco.totale})</div>
         <div class="elenco">
           ${elenco.sviluppatori.map((s) => `
-            <div class="elemento">
-              <div class="avatar-lettera">${icona("codice")}</div>
+            <div class="elemento riga-developer" data-uuid="${esc(s.uuid || "")}">
+              <canvas class="testa testa-media" width="8" height="8"></canvas>
               <div class="testi">
-                <div class="titolo">${esc(s.email)}${s.io ? `<span class="etichetta-dev">TU</span>` : ""}${elenco.ultimo ? `<span class="etichetta-dev giallo">ULTIMO</span>` : ""}</div>
+                <div class="titolo">${s.nome ? esc(s.nome) : `<span class="muto">In attesa del primo accesso</span>`}${s.io ? `<span class="etichetta-dev">TU</span>` : ""}${elenco.ultimo ? `<span class="etichetta-dev giallo">ULTIMO</span>` : ""}</div>
+                <div class="email-developer">${esc(s.email)}</div>
                 <div class="descrizione">Aggiunto da ${esc(s.aggiuntoDa)} · ${dataOra(s.aggiuntoIl)}</div>
               </div>
               ${s.io ? `<div class="azioni"><button class="pulsante piccolo pericolo" data-togli-me>${icona("esci")}<span>Togli me</span></button></div>` : ""}
@@ -55,6 +61,11 @@ async function schedaSviluppatori() {
           <button class="pulsante primario" id="devAggiungi">${icona("utente_piu")}<span>Aggiungi developer</span></button>
         </div>
         <div class="muto piccolo-testo" style="margin-top:8px">Puoi togliere solo te stesso. Il server non permette di togliere l'ultimo developer.</div>
+        <div class="dev-corona">
+          <div class="testi"><div style="font-weight:600">Mostra la mia corona</div>
+            <div class="muto piccolo-testo">${DEV.uuid ? "La corona da developer sul tuo nametag in gioco, vista da tutti gli utenti VoltixClient. Vale solo per te." : "Entra a Voltix con il tuo account Minecraft per collegarlo e avere la corona."}</div></div>
+          <label class="interruttore"><input type="checkbox" id="devMostraCorona" ${DEV.corona ? "checked" : ""} ${DEV.uuid ? "" : "disabled"}><span class="cursore"></span></label>
+        </div>
       </div>
       <div class="vetro scheda">
         <div class="titolo-sezione etichetta">Registro delle modifiche</div>
@@ -65,6 +76,18 @@ async function schedaSviluppatori() {
         </div>
       </div>
     </div>`;
+  // Le teste: la skin pubblica di ogni developer collegato (chi non è ancora entrato ha la testa di base).
+  $$(".riga-developer").forEach(async (riga) => {
+    const tela = $("canvas", riga);
+    disegnaTesta(tela, null);
+    if (!riga.dataset.uuid) return;
+    try { const img = await ponte.chiama("dev.testa", { uuid: riga.dataset.uuid }); if (img) disegnaTesta(tela, img); } catch { }
+  });
+  $("#devMostraCorona").onchange = async (e) => {
+    const visibile = e.target.checked;
+    try { await prova("dev.corona", { visibile }); notifica(visibile ? "La tua corona è visibile." : "La tua corona è nascosta.", "successo"); caricaDeveloper(); }
+    catch { e.target.checked = !visibile; }
+  };
   $("#devAggiungi").onclick = async () => {
     const email = $("#devNuovaEmail").value.replace(/\s+/g, "").toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { notifica("Scrivi un'email valida.", "errore"); return; }

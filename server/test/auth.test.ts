@@ -1,7 +1,7 @@
 // Test dell'accesso (auth) e dei token.
 import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { calcolaServerId, creaToken, finestraAttuale } from "../src/auth";
+import { creaToken, DURATA_SFIDA } from "../src/auth";
 import { accedi, chiama, finguiMojang, nomeNuovo, uuidNuovo } from "./aiuto";
 
 afterEach(() => vi.restoreAllMocks());
@@ -65,21 +65,32 @@ describe("auth/verifica", () => {
     expect(chiamate.length).toBe(0);
   });
 
-  it("serverId scaduto (2 minuti fa): 401", async () => {
-    const vecchio = await calcolaServerId(env.SEGRETO_TOKEN, "Steve", finestraAttuale() - 2);
-    finguiMojang(200, { id: uuidNuovo(), name: "Steve" });
-    const { stato, dati } = await chiama("POST", "/v1/auth/verifica", { corpo: { nome: "Steve", serverId: vecchio } });
+  it("serverId scaduto (più di 2 minuti): 401 sfida_scaduta", async () => {
+    const nome = nomeNuovo();
+    const { dati: sfida } = await chiama("POST", "/v1/auth/inizia", { corpo: { nome } });
+    await env.DB.prepare("UPDATE sfide SET scade = ?1 WHERE id = ?2").bind(Date.now() - 1, sfida.serverId).run();
+    finguiMojang(200, { id: uuidNuovo(), name: nome });
+    const { stato, dati } = await chiama("POST", "/v1/auth/verifica", { corpo: { nome, serverId: sfida.serverId } });
     expect(stato).toBe(401);
-    expect(dati.errore).toBe("sfida_non_valida");
+    expect(dati).toMatchObject({ errore: "sfida_non_valida", dettaglio: "sfida_scaduta" });
   });
 
-  it("serverId della finestra precedente: ancora valido", async () => {
+  it("la sfida vale una volta sola: la seconda volta 401 sfida_usata_o_sconosciuta", async () => {
     const nome = nomeNuovo();
     const uuid = uuidNuovo();
-    const precedente = await calcolaServerId(env.SEGRETO_TOKEN, nome, finestraAttuale() - 1);
+    const { dati: sfida } = await chiama("POST", "/v1/auth/inizia", { corpo: { nome } });
     finguiMojang(200, { id: uuid, name: nome });
-    const { stato } = await chiama("POST", "/v1/auth/verifica", { corpo: { nome, serverId: precedente } });
-    expect(stato).toBe(200);
+    expect((await chiama("POST", "/v1/auth/verifica", { corpo: { nome, serverId: sfida.serverId } })).stato).toBe(200);
+    const { stato, dati } = await chiama("POST", "/v1/auth/verifica", { corpo: { nome, serverId: sfida.serverId } });
+    expect(stato).toBe(401);
+    expect(dati.dettaglio).toBe("sfida_usata_o_sconosciuta");
+  });
+
+  it("sfide casuali: due richieste per lo stesso nome danno serverId diversi, validi 2 minuti", async () => {
+    const a = await chiama("POST", "/v1/auth/inizia", { corpo: { nome: "Steve" } });
+    const b = await chiama("POST", "/v1/auth/inizia", { corpo: { nome: "Steve" } });
+    expect(a.dati.serverId).not.toBe(b.dati.serverId);
+    expect(a.dati.scadeTra).toBe(DURATA_SFIDA / 1000);
   });
 
   it("serverId di un altro nome: 401", async () => {

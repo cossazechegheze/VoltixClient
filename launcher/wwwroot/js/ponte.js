@@ -153,8 +153,12 @@ const finto = (() => {
       case "cosmetici.stato": return { disponibili: [{ id: "logo", nome: "Logo Voltix sul nome" }, { id: "mantello", nome: "Mantello Voltix" }], scelti: stato.cosmetici };
       case "cosmetici.imposta": Object.assign(stato.cosmetici, dati); return { ok: true, scelti: stato.cosmetici };
       case "aggiornamenti.controlla": return { disponibile: true, attuale: "2.0.1", versione: "2.0.2", data: "2026-12-20", note: "## Novità\n- Esempio di note di rilascio.\n- Seconda riga." };
-      case "dev.stato": return { attivo: true, email: "developer@esempio.it" };
-      case "dev.sviluppatori": return { sviluppatori: [{ email: "developer@esempio.it", aggiuntoDa: "sistema", aggiuntoIl: Date.now() - 86400000, io: true }], totale: 1, ultimo: true };
+      case "dev.stato": return { attivo: true, email: "developer@esempio.it", nome: "DevDiProva", uuid: "00000000000040008000000000000001", corona: true };
+      case "dev.sviluppatori": return { sviluppatori: [
+        { email: "developer@esempio.it", aggiuntoDa: "sistema", aggiuntoIl: Date.now() - 86400000, io: true, uuid: "00000000000040008000000000000001", nome: "DevDiProva", corona: true },
+        { email: "nuovo@esempio.it", aggiuntoDa: "developer@esempio.it", aggiuntoIl: Date.now() - 3600000, io: false, uuid: null, nome: null, corona: true }], totale: 2, ultimo: false };
+      case "dev.testa": return null;
+      case "dev.corona": return { attivo: true, email: "developer@esempio.it", nome: "DevDiProva", uuid: "00000000000040008000000000000001", corona: !!(dati && dati.visibile) };
       case "dev.registro": return { voci: [{ azione: "creato", email: "developer@esempio.it", da: "sistema", quando: Date.now() - 86400000 }] };
       case "dev.statistiche": return { utentiRegistrati: 12, onlineAdesso: 3, versioniLauncher: [{ versione: "2.0.1", utenti: 8 }, { versione: "2.0.0", utenti: 4 }], server: { versione: "2.0.1", database: "ok" }, tempoRispostaMs: 84 };
       case "dev.notizie": return { notizie: [{ id: 1, titolo: "Benvenuto in VoltixClient!", testo: "Prova notizia.", data: Date.now(), link: null, immagine: null }] };

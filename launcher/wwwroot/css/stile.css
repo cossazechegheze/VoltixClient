@@ -515,6 +515,9 @@ textarea.campo { height: auto; color: var(--testo); font-family: inherit; }
 .etichetta-dev { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; padding: 2px 7px; border-radius: 6px; margin-left: 6px; vertical-align: 1px; background: rgba(56,189,248,.12); color: var(--accento); border: 1px solid rgba(56,189,248,.3); }
 .etichetta-dev.giallo { background: rgba(251,191,36,.1); color: var(--giallo); border-color: rgba(251,191,36,.3); }
 .etichetta-dev.verde { background: rgba(52,211,153,.1); color: var(--verde); border-color: rgba(52,211,153,.3); }
+.email-developer { font-size: 11.5px; color: var(--testo-3); margin-top: 1px; }
+.dev-corona { display: flex; align-items: center; gap: 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08); }
+.dev-corona .testi { flex: 1; }
 
 @media (max-width: 1240px) {
   .home-griglia { grid-template-columns: minmax(0, 1fr) 270px; }

@@ -56,6 +56,12 @@ VoltixClient. Per riconoscerle:
 - Il server salva **solo** l'email dei developer, un'impronta (hash SHA-256) dell'identificativo del
   loro account Microsoft (per evitare che un altro account con la stessa email prenda il loro posto)
   e il **registro dei cambi** (chi ha aggiunto o tolto chi, e quando).
+- Dalla 2.0.3, **solo per i developer**, il server salva anche il **collegamento tra l'email e il loro
+  account Minecraft** (UUID; il nome si legge dall'elenco degli utenti Voltix e si aggiorna da solo) e la
+  scelta **"Mostra la mia corona"**. Il collegamento si crea in automatico solo quando nella stessa
+  richiesta arrivano l'ID token Microsoft e la sessione Voltix verificata con le firme di Mojang.
+  Serve per mostrare il nome Minecraft nella pagina Developer e la corona sul nametag in gioco.
+  Agli altri giocatori il server dice solo "questo UUID ha la corona", mai l'email.
 - Per **tutti gli altri** l'email non viene chiesta dal server e **non viene mai salvata**: il server
   controlla il token, vede che l'email non è nell'elenco dei developer e la dimentica subito.
 

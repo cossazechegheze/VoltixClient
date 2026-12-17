@@ -16,7 +16,10 @@ Errori: `{"errore": "<codice>", "messaggio": "<testo in italiano>"}` con stato H
 
 ## Identità
 1. `POST /v1/auth/inizia` corpo `{"nome": "Steve"}` → `{"serverId": "<40 caratteri esadecimali>", "scadeTra": 120}`
-   Il serverId è HMAC(segreto, "sfida:" + nome minuscolo + ":" + finestra di 60 s), quindi non serve salvarlo.
+   Dalla 2.0.3 il serverId è **casuale e monouso**: il server lo salva (tabella `sfide`) per 2 minuti e lo
+   **cancella appena viene usato** in `/v1/auth/verifica`, anche se la verifica non riesce. Una sfida
+   sconosciuta, già usata, scaduta o chiesta per un altro nome → 401 `sfida_non_valida` con `dettaglio`
+   `sfida_usata_o_sconosciuta`, `sfida_scaduta` o `sfida_altro_nome`.
 
 ### Metodo principale (dalla 2.0.3): firme di Mojang
 I server di Mojang rispondono **403** a tutte le richieste che arrivano da Cloudflare Workers
@@ -31,7 +34,9 @@ Verifica invece, senza rete, tre firme con le chiavi **pubbliche** di Mojang
    `{"nome","serverId","uuid","chiavePubblica":"<DER X.509 base64>","scadenzaChiave":<ms>,"firmaMojang":"<publicKeySignatureV2>","firmaSfida":"<base64>","textures":{"valore","firma"}}`
    - `firmaMojang`: SHA1withRSA di Mojang (chiavi `playerCertificateKeys`) su UUID (16 byte) + scadenza in ms
      (8 byte big endian) + chiave pubblica DER — lo stesso formato di Minecraft/Velocity;
-   - `firmaSfida`: SHA256withRSA della chiave del giocatore sul testo `voltix-accesso:<serverId>:<uuid>`;
+   - `firmaSfida`: SHA256withRSA della chiave del giocatore sul testo `voltix-accesso:<serverId>:<uuid>`.
+     Dimostra che il client possiede la **chiave privata** del certificato: un certificato copiato da un
+     altro giocatore (che è pubblico) non basta, e la sfida monouso impedisce di riusare una risposta vecchia;
    - `textures`: firma SHA1withRSA di Mojang (chiavi `profilePropertyKeys`); dentro ci sono `profileId`
      (deve essere l'UUID), `profileName` (deve essere il nome della sfida) e `timestamp` (massimo 1 giorno).
    Tutto giusto → `{"token","uuid","nome","metodo":"firme"}`. Altrimenti 401 `non_verificato` con
@@ -43,7 +48,7 @@ Verifica invece, senza rete, tre firme con le chiavi **pubbliche** di Mojang
    `{"accessToken": "...", "selectedProfile": "<uuid senza trattini>", "serverId": "<serverId>"}`
    (il token va SOLO a Mojang, mai a Voltix).
 3. `POST /v1/auth/verifica` corpo `{"nome": "Steve", "serverId": "..."}`
-   Il server controlla che il serverId sia valido (finestra attuale o precedente), poi chiama
+   Il server controlla (e consuma) la sfida monouso, poi chiama
    `GET https://sessionserver.mojang.com/session/minecraft/hasJoined?username=<nome>&serverId=<serverId>`.
    200 con `{"id","name"}` → registra/aggiorna l'utente → `{"token": "...", "uuid": "<32 hex>", "nome": "Steve"}`.
    204/altro → 401 `non_verificato` con `dettaglio` = `mojang_http_<codice>` (da Cloudflare di solito `mojang_http_403`).
@@ -55,14 +60,15 @@ UUID sempre in formato 32 caratteri esadecimali minuscoli, senza trattini.
 | Metodo e percorso | Corpo / parametri | Risposta |
 |---|---|---|
 | `POST /v1/presenza` | `{}` oppure `{"versioneLauncher":"2.0.1"}` | `{"ok":true,"richiesteInArrivo":n}` (aggiorna l'ultima presenza; i client lo chiamano ogni 2 minuti). La versione (formato `n.n.n`, max 3 cifre per numero) viene salvata per le statistiche; corpo vuoto o sbagliato = come prima. Il database si aggiorna al massimo una volta al minuto per utente. |
-| `POST /v1/utenti/controlla` | `{"uuids":["...", ...]}` (max 100) | `{"voltix":{"<uuid>":{"logo":true,"mantello":false}}}` solo per chi usa VoltixClient; chi ha spento il logo ha `logo:false` |
+| `POST /v1/utenti/controlla` | `{"uuids":["...", ...]}` (max 100) | `{"voltix":{"<uuid>":{"logo":true,"mantello":false,"corona":false}}}` solo per chi usa VoltixClient; chi ha spento il logo ha `logo:false`. `corona:true` SOLO per i developer collegati che la mostrano (lo decide il server) |
 | `GET /v1/amici` | | `{"amici":[{"uuid","nome","online","ultimaPresenza"}],"ricevute":[{"uuid","nome","data"}],"inviate":[{"uuid","nome","data"}]}` (online = presenza negli ultimi 3 minuti; date in millisecondi) |
 | `GET /v1/amici/cerca?nome=abc` | min 2 caratteri | `{"risultati":[{"uuid","nome"}]}` (max 10, solo utenti Voltix, inizio del nome, senza sé stessi) |
 | `POST /v1/amici/richiesta` | `{"nome":"Alex"}` | `{"ok":true,"stato":"inviata"}` o `"stato":"amici"` se l'altro ti aveva già chiesto (accettazione automatica) |
 | `POST /v1/amici/accetta` | `{"uuid":"..."}` | `{"ok":true}` |
 | `POST /v1/amici/rifiuta` | `{"uuid":"..."}` | `{"ok":true}` |
 | `POST /v1/amici/rimuovi` | `{"uuid":"..."}` | `{"ok":true}` (toglie l'amicizia o annulla una richiesta inviata) |
-| `GET /v1/cosmetici` | | `{"disponibili":[{"id":"logo","nome":"Logo Voltix sul nome"},{"id":"mantello","nome":"Mantello Voltix"}],"scelti":{"logo":true,"mantello":false}}` |
+| `GET /v1/cosmetici` | | `{"disponibili":[{"id":"logo","nome":"Logo Voltix sul nome"},{"id":"mantello","nome":"Mantello Voltix"}],"scelti":{"logo":true,"mantello":false},"corona":null}` (`corona`: null se non sei un developer collegato, altrimenti true/false) |
+| `POST /v1/corona` | `{"visibile":bool}` | `{"ok":true,"corona":bool}` — "Mostra la mia corona": cambia SOLO la corona del developer collegato all'UUID del tuo token. Chi non è developer: 403 `non_developer` |
 | `POST /v1/cosmetici` | `{"logo":bool,"mantello":bool}` (anche uno solo) | `{"ok":true,"scelti":{...}}` |
 
 ## Funzioni pubbliche
@@ -94,8 +100,9 @@ Limite: 120 richieste al minuto per IP.
 
 | Metodo e percorso | Corpo | Risposta |
 |---|---|---|
-| `POST /v1/dev/verifica` | | `{"developer":true,"email","ultimo":bool}` (`ultimo` = sei l'unico developer) |
-| `GET /v1/dev/sviluppatori` | | `{"sviluppatori":[{"email","aggiuntoDa","aggiuntoIl","io":bool}],"totale":n,"ultimo":bool}` (in ordine di aggiunta) |
+| `POST /v1/dev/verifica` | | `{"developer":true,"email","ultimo":bool,"uuid","nome","corona":bool}` (`ultimo` = sei l'unico developer; `uuid`/`nome` null finché non colleghi l'account Minecraft) |
+| `POST /v1/dev/collega` | `{}` + **anche** `Authorization: Bearer <token Voltix>` | `{"ok":true,"uuid","nome"}` — collega la tua email al tuo account Minecraft. Servono ENTRAMBE le prove nella stessa richiesta: l'ID token Microsoft (email) e il token Voltix (UUID e nome verificati con le firme di Mojang e la sfida monouso). Senza token Voltix valido: 401. Un account Minecraft può essere collegato a un solo developer. Il launcher lo chiama da solo a ogni accesso |
+| `GET /v1/dev/sviluppatori` | | `{"sviluppatori":[{"email","aggiuntoDa","aggiuntoIl","io":bool,"uuid","nome","corona":bool}],"totale":n,"ultimo":bool}` (in ordine di aggiunta; `nome` null = "In attesa del primo accesso"; il nome si legge dagli utenti, quindi si aggiorna da solo quando cambia) |
 | `POST /v1/dev/sviluppatori` | `{"email":"..."}` | come il GET. Errori: 400 `email_non_valida`, 409 `gia_developer` |
 | `POST /v1/dev/sviluppatori/togli-me` | | `{"ok":true,"email"}` — toglie SOLO te. Se sei l'ultimo: 409 `ultimo_developer`. Non esiste un modo per togliere un altro developer. |
 | `GET /v1/dev/registro` | | `{"voci":[{"azione":"creato"\|"aggiunto"\|"tolto","email","da","quando"}]}` (le più recenti prima, max 200) |

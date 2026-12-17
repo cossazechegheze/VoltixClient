@@ -28,12 +28,15 @@ public final class UtentiVoltix {
 		public final boolean voltix;
 		public final boolean logo;
 		public final boolean mantello;
+		/** Corona da developer: la decide SOLO il server (developer verificati che la mostrano). */
+		public final boolean corona;
 		final long scadenza;
 
-		Info(boolean voltix, boolean logo, boolean mantello) {
+		Info(boolean voltix, boolean logo, boolean mantello, boolean corona) {
 			this.voltix = voltix;
 			this.logo = logo;
 			this.mantello = mantello;
+			this.corona = corona;
 			this.scadenza = System.currentTimeMillis() + VALIDITA_MS;
 		}
 	}
@@ -72,6 +75,21 @@ public final class UtentiVoltix {
 		}
 		Info i = info(uuid);
 		return i != null && i.voltix && i.logo;
+	}
+
+	/**
+	 * Il giocatore ha la corona da developer sul nametag?
+	 * Per me: lo dice il server quando accedo. Per gli altri: la risposta del server in cache.
+	 */
+	public boolean mostraCorona(UUID uuid) {
+		if (uuid == null) {
+			return false;
+		}
+		if (sonoIo(uuid)) {
+			return server.miaCoronaVisibile();
+		}
+		Info i = info(uuid);
+		return i != null && i.voltix && i.corona;
 	}
 
 	/** Il giocatore ha scelto il mantello Voltix? */
@@ -123,9 +141,9 @@ public final class UtentiVoltix {
 					JsonElement e = risposta.get(k);
 					if (e != null && e.isJsonObject()) {
 						JsonObject o = e.getAsJsonObject();
-						cache.put(k, new Info(true, bool(o, "logo", true), bool(o, "mantello", false)));
+						cache.put(k, leggiInfo(o));
 					} else {
-						cache.put(k, new Info(false, false, false)); // non usa VoltixClient
+						cache.put(k, new Info(false, false, false, false)); // non usa VoltixClient
 					}
 				}
 			} catch (Exception e) {
@@ -134,6 +152,11 @@ public final class UtentiVoltix {
 				richiestaInCorso = false;
 			}
 		});
+	}
+
+	/** Una voce della risposta del server: {logo, mantello, corona}. Senza "corona" → niente corona. */
+	static Info leggiInfo(JsonObject o) {
+		return new Info(true, bool(o, "logo", true), bool(o, "mantello", false), bool(o, "corona", false));
 	}
 
 	private static boolean bool(JsonObject o, String nome, boolean base) {

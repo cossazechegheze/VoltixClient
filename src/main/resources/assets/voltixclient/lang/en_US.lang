@@ -214,6 +214,7 @@ voltix.imp.mostra_altri=Show other players' names
 voltix.imp.mio_terza_persona=My name in F5 and freelook
 voltix.imp.logo_voltix=Voltix logo above heads
 voltix.imp.logo_tab=Voltix logo in Tab list
+voltix.imp.mostra_mia_corona=Show my crown (developer)
 voltix.imp.fascio=Light beam
 voltix.imp.mostra_distanza=Show distance
 voltix.imp.distanza_massima=Max distance

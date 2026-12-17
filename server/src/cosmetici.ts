@@ -1,7 +1,7 @@
 // I COSMETICI: il logo Voltix vicino al nome e il mantello Voltix.
 
 import type { Ambiente, Giocatore } from "./tipi";
-import { errori, json, leggiCorpo, normalizzaUuid } from "./risposte";
+import { ErroreVoltix, errori, json, leggiCorpo, normalizzaUuid } from "./risposte";
 // L'immagine del mantello, già pronta dentro il server (wrangler la include come dati binari).
 import mantelloPng from "../assets/mantello-voltix.png";
 
@@ -20,9 +20,28 @@ async function leggiScelti(env: Ambiente, uuid: string): Promise<Scelti> {
   return { logo: riga ? riga.logo === 1 : true, mantello: riga ? riga.mantello === 1 : false };
 }
 
-/** GET /v1/cosmetici */
+/** La corona del developer: null se questo giocatore non è un developer collegato, altrimenti se la mostra. */
+async function leggiCorona(env: Ambiente, uuid: string): Promise<boolean | null> {
+  const r = await env.DB.prepare("SELECT corona FROM sviluppatori WHERE uuid = ?1").bind(uuid).first<{ corona: number }>();
+  return r ? r.corona === 1 : null;
+}
+
+/** GET /v1/cosmetici → {"disponibili","scelti","corona"} (corona: null se non sei developer) */
 export async function mostraCosmetici(env: Ambiente, io: Giocatore): Promise<Response> {
-  return json({ disponibili: DISPONIBILI, scelti: await leggiScelti(env, io.uuid) });
+  return json({ disponibili: DISPONIBILI, scelti: await leggiScelti(env, io.uuid), corona: await leggiCorona(env, io.uuid) });
+}
+
+/**
+ * POST /v1/corona {"visibile":bool} — "Mostra la mia corona". Cambia SOLO la riga del developer
+ * collegato all'UUID del token: nessuno può cambiare la corona di un altro, e chi non è developer
+ * riceve 403. Chi ha la corona lo decide solo il server (developer verificati e collegati).
+ */
+export async function cambiaCorona(richiesta: Request, env: Ambiente, io: Giocatore): Promise<Response> {
+  const corpo = await leggiCorpo(richiesta);
+  if (typeof corpo.visibile !== "boolean") throw errori.richiestaNonValida('"visibile" deve essere true o false.');
+  const r = await env.DB.prepare("UPDATE sviluppatori SET corona = ?1 WHERE uuid = ?2").bind(corpo.visibile ? 1 : 0, io.uuid).run();
+  if (!r.meta.changes) throw new ErroreVoltix(403, "non_developer", "Solo i developer hanno la corona.");
+  return json({ ok: true, corona: corpo.visibile });
 }
 
 /** POST /v1/cosmetici {"logo":bool,"mantello":bool} (anche uno solo) */
@@ -52,13 +71,18 @@ export async function controllaUtenti(richiesta: Request, env: Ambiente): Promis
 
   // Puliamo gli UUID e togliamo i doppioni (quelli sbagliati li saltiamo).
   const uuids = [...new Set(lista.map(normalizzaUuid).filter((u): u is string => u !== null))];
-  const voltix: Record<string, Scelti> = {};
+  const voltix: Record<string, Scelti & { corona: boolean }> = {};
   if (uuids.length > 0) {
     const segnaposti = uuids.map((_, i) => `?${i + 1}`).join(", ");
     const { results } = await env.DB.prepare(`SELECT uuid, logo, mantello FROM utenti WHERE uuid IN (${segnaposti})`)
       .bind(...uuids)
       .all<{ uuid: string; logo: number; mantello: number }>();
-    for (const r of results) voltix[r.uuid] = { logo: r.logo === 1, mantello: r.mantello === 1 };
+    for (const r of results) voltix[r.uuid] = { logo: r.logo === 1, mantello: r.mantello === 1, corona: false };
+    // La corona: SOLO developer verificati e collegati che la mostrano (lo decide il server).
+    const conCorona = await env.DB.prepare(`SELECT uuid FROM sviluppatori WHERE corona = 1 AND uuid IN (${segnaposti})`)
+      .bind(...uuids)
+      .all<{ uuid: string }>();
+    for (const r of conCorona.results) if (voltix[r.uuid]) voltix[r.uuid].corona = true;
   }
   return json({ voltix });
 }

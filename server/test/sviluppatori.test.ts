@@ -22,7 +22,7 @@ describe("il primo developer", () => {
   it("esiste già (dalla migrazione) e può fare la verifica", async () => {
     const { stato, dati } = await comeDev(PRIMO_DEVELOPER, "POST", "/v1/dev/verifica");
     expect(stato).toBe(200);
-    expect(dati).toEqual({ developer: true, email: PRIMO_DEVELOPER, ultimo: true });
+    expect(dati).toEqual({ developer: true, email: PRIMO_DEVELOPER, ultimo: true, uuid: null, nome: null, corona: true });
   });
 
   it("il registro contiene 'creato' da 'sistema'", async () => {
@@ -125,8 +125,8 @@ describe("aggiungere e togliere developer", () => {
     expect(dati.totale).toBe(2);
     expect(dati.ultimo).toBe(false);
     expect(dati.sviluppatori).toEqual([
-      { email: PRIMO_DEVELOPER, aggiuntoDa: "sistema", aggiuntoIl: expect.any(Number), io: true },
-      { email: "amico.uno@example.com", aggiuntoDa: PRIMO_DEVELOPER, aggiuntoIl: expect.any(Number), io: false },
+      { email: PRIMO_DEVELOPER, aggiuntoDa: "sistema", aggiuntoIl: expect.any(Number), io: true, uuid: null, nome: null, corona: true },
+      { email: "amico.uno@example.com", aggiuntoDa: PRIMO_DEVELOPER, aggiuntoIl: expect.any(Number), io: false, uuid: null, nome: null, corona: true },
     ]);
     // GET dà lo stesso elenco; per il nuovo developer "io" è lui
     const lista = await comeDev("amico.uno@example.com", "GET", "/v1/dev/sviluppatori");

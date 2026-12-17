@@ -530,6 +530,7 @@ public sealed partial class Ponte
             await _voltix.AccediAsync(_attivo.Sessione.Username ?? "", _attivo.Sessione.UUID ?? "", _attivo.TokenMinecraft, Ct);
             AvviaPresenza();
             MandaEvento("voltix", new JsonObject { ["collegato"] = true });
+            _ = CollegaDeveloperAsync();
             return new JsonObject { ["collegato"] = true };
         }
         catch (Exception ex)

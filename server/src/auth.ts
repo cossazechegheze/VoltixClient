@@ -46,21 +46,7 @@ function daBase64Url(testo: string): Uint8Array {
   return Uint8Array.from(binario, (c) => c.charCodeAt(0));
 }
 
-// ---------- La sfida (serverId) ----------
-
-/**
- * Calcola la sfida per un nome in una certa "finestra" di 60 secondi.
- * Stesso nome + stessa finestra = stessa sfida, quindi non serve salvarla!
- */
-export async function calcolaServerId(segreto: string, nome: string, finestra: number): Promise<string> {
-  const firma = await crypto.subtle.sign("HMAC", await chiave(segreto), codificatore.encode(`sfida:${nome.toLowerCase()}:${finestra}`));
-  return inEsadecimale(firma).slice(0, 40); // 40 caratteri esadecimali
-}
-
-/** In quale finestra di 60 secondi siamo adesso? */
-export function finestraAttuale(adesso = Date.now()): number {
-  return Math.floor(adesso / UN_MINUTO);
-}
+// ---------- La sfida (serverId): vedi iniziaAccesso e consumaSfida più sotto ----------
 
 // ---------- Il token Voltix ----------
 
@@ -106,13 +92,35 @@ export async function giocatoreDallaRichiesta(richiesta: Request, env: Ambiente)
 
 // ---------- Le due pagine dell'accesso ----------
 
-/** POST /v1/auth/inizia  {"nome"} → {"serverId","scadeTra"} */
-export async function iniziaAccesso(richiesta: Request, env: Ambiente): Promise<Response> {
+/** Quanto vale una sfida (2 minuti). */
+export const DURATA_SFIDA = 2 * UN_MINUTO;
+
+/**
+ * POST /v1/auth/inizia  {"nome"} → {"serverId","scadeTra"}
+ * Dalla 2.0.3 la sfida è CASUALE e MONOUSO: la salviamo (per 2 minuti) e la cancelliamo appena
+ * viene usata, anche se la verifica non riesce. Così una risposta copiata non si può riusare.
+ */
+export async function iniziaAccesso(richiesta: Request, env: Ambiente, adesso = Date.now()): Promise<Response> {
   const corpo = await leggiCorpo(richiesta);
   const nome = controllaNome(corpo.nome);
-  const serverId = await calcolaServerId(env.SEGRETO_TOKEN, nome, finestraAttuale());
-  // Vale per la finestra attuale e per quella dopo, quindi da 60 a 120 secondi.
-  return json({ serverId, scadeTra: 120 });
+  const serverId = inEsadecimale(crypto.getRandomValues(new Uint8Array(20)).buffer as ArrayBuffer);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM sfide WHERE scade < ?1").bind(adesso),
+    env.DB.prepare("INSERT INTO sfide (id, nome_minuscolo, scade) VALUES (?1, ?2, ?3)").bind(serverId, nome.toLowerCase(), adesso + DURATA_SFIDA),
+  ]);
+  return json({ serverId, scadeTra: DURATA_SFIDA / 1000 });
+}
+
+/** Usa (e cancella) una sfida. Lancia 401 se non esiste, è già stata usata, è scaduta o è di un altro nome. */
+export async function consumaSfida(env: Ambiente, serverId: string, nome: string, adesso = Date.now()): Promise<void> {
+  const riga = await env.DB.prepare("DELETE FROM sfide WHERE id = ?1 RETURNING nome_minuscolo, scade")
+    .bind(serverId)
+    .first<{ nome_minuscolo: string; scade: number }>();
+  const dettaglio = !riga ? "sfida_usata_o_sconosciuta" : riga.scade < adesso ? "sfida_scaduta" : riga.nome_minuscolo !== nome.toLowerCase() ? "sfida_altro_nome" : null;
+  if (dettaglio) {
+    console.log(`[auth] verifica: ${dettaglio}`);
+    throw new ErroreVoltix(401, "sfida_non_valida", "La sfida è sbagliata, già usata o scaduta: ricomincia l'accesso.", dettaglio);
+  }
 }
 
 /** POST /v1/auth/verifica  {"nome","serverId"} → {"token","uuid","nome"} */
@@ -124,14 +132,9 @@ export async function verificaAccesso(richiesta: Request, env: Ambiente): Promis
     throw errori.richiestaNonValida("Il serverId non è valido.");
   }
 
-  // 1) La sfida è nostra ed è ancora "fresca"? (finestra attuale o quella prima)
-  const finestra = finestraAttuale();
-  const attuale = await calcolaServerId(env.SEGRETO_TOKEN, nome, finestra);
-  const precedente = await calcolaServerId(env.SEGRETO_TOKEN, nome, finestra - 1);
-  if (serverId !== attuale && serverId !== precedente) {
-    console.log("[auth] verifica: sfida diversa o scaduta");
-    throw new ErroreVoltix(401, "sfida_non_valida", "La sfida è sbagliata o scaduta: ricomincia l'accesso.");
-  }
+  // 1) La sfida l'abbiamo data noi, per questo nome, non è scaduta e non è mai stata usata?
+  //    (la cancelliamo subito: vale una volta sola, anche se poi la verifica non riesce)
+  await consumaSfida(env, serverId, nome);
 
   // 2a) Metodo principale (dalla 2.0.3): le firme di Mojang, controllate qui senza chiamare Mojang
   //     (i server di Mojang rispondono 403 ai Worker di Cloudflare). Vedi firmeMojang.ts.
@@ -195,6 +198,14 @@ export async function registraProva(richiesta: Request, env: Ambiente): Promise<
   const nome = controllaNome(corpo.nome);
   const uuid = controllaUuid(corpo.uuid);
   await salvaGiocatore(env, uuid, nome);
+  // Solo per le prove: un developer finto (email inventata) collegato a questo giocatore, con la corona.
+  if (corpo.developer === true) {
+    await env.DB.prepare(
+      "INSERT OR REPLACE INTO sviluppatori (email, sub_hash, aggiunto_da, aggiunto_il, uuid, collegato_il, corona) VALUES (?1, NULL, 'prova', ?2, ?3, ?2, 1)",
+    )
+      .bind(`prova-${uuid}@esempio.invalid`, Date.now(), uuid)
+      .run();
+  }
   const token = await creaToken(env.SEGRETO_TOKEN, { uuid, nome });
   return json({ token, uuid, nome });
 }

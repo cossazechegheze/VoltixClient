@@ -160,6 +160,29 @@ public sealed class ServiziMojang(HttpClient http)
         throw new InvalidDataException("Il profilo di Mojang non contiene la firma.");
     }
 
+    /// <summary>
+    /// L'indirizzo della skin pubblica di un giocatore (dal profilo pubblico di Mojang), oppure null.
+    /// Serve per disegnare la testa dei developer nella pagina Developer.
+    /// </summary>
+    public async Task<string?> UrlSkinPubblicaAsync(string uuid, CancellationToken ct)
+    {
+        var (valore, _) = await ProfiloFirmatoAsync(uuid, ct);
+        return UrlSkinDaTextures(valore);
+    }
+
+    /// <summary>Legge l'URL della skin dal valore "textures" (base64 di un JSON). Solo indirizzi di Mojang.</summary>
+    public static string? UrlSkinDaTextures(string valoreBase64)
+    {
+        try
+        {
+            var j = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(valoreBase64)));
+            var url = j?["textures"]?["SKIN"]?["url"]?.GetValue<string>();
+            if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Host != "textures.minecraft.net") return null;
+            return "https://textures.minecraft.net" + u.AbsolutePath;
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException) { return null; }
+    }
+
     // ------------------------------ IDENTITÀ (join, metodo vecchio) ------------------------------
 
     /// <summary>

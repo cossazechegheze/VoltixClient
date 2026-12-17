@@ -57,8 +57,8 @@ describe("utenti/controlla", () => {
     expect(stato).toBe(200);
     expect(dati).toEqual({
       voltix: {
-        [conLogo.uuid]: { logo: true, mantello: true },
-        [senzaLogo.uuid]: { logo: false, mantello: false },
+        [conLogo.uuid]: { logo: true, mantello: true, corona: false },
+        [senzaLogo.uuid]: { logo: false, mantello: false, corona: false },
       },
     });
   });
@@ -206,6 +206,7 @@ describe("cosmetici", () => {
         { id: "mantello", nome: "Mantello Voltix" },
       ],
       scelti: { logo: true, mantello: false },
+      corona: null,
     });
 
     // Solo il mantello
@@ -218,7 +219,7 @@ describe("cosmetici", () => {
     // Il controllo utenti vede logo:false
     const altro = await accedi();
     const c = await chiama("POST", "/v1/utenti/controlla", { token: altro.token, corpo: { uuids: [io.uuid] } });
-    expect(c.dati.voltix[io.uuid]).toEqual({ logo: false, mantello: false });
+    expect(c.dati.voltix[io.uuid]).toEqual({ logo: false, mantello: false, corona: false });
   });
 
   it("valori sbagliati: 400", async () => {

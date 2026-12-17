@@ -11,6 +11,7 @@
 // - l'ultimo developer non può togliersi (ne resta sempre almeno uno).
 
 import type { Ambiente, Sviluppatore } from "./tipi";
+import { giocatoreDallaRichiesta } from "./auth";
 import { ErroreVoltix, json, leggiCorpo } from "./risposte";
 import { normalizzaEmail, verificaIdToken } from "./microsoft";
 
@@ -76,22 +77,62 @@ async function quantiSviluppatori(env: Ambiente): Promise<number> {
   return r?.n ?? 0;
 }
 
-/** POST /v1/dev/verifica → {"developer":true,"email","ultimo"} */
+/** POST /v1/dev/verifica → {"developer":true,"email","ultimo","uuid","nome","corona"} */
 export async function verificaSviluppatore(env: Ambiente, io: Sviluppatore): Promise<Response> {
   const totale = await quantiSviluppatori(env);
-  return json({ developer: true, email: io.email, ultimo: totale <= 1 });
+  const mio = await env.DB.prepare(
+    "SELECT s.uuid, s.corona, u.nome FROM sviluppatori s LEFT JOIN utenti u ON u.uuid = s.uuid WHERE s.email = ?1",
+  )
+    .bind(io.email)
+    .first<{ uuid: string | null; corona: number; nome: string | null }>();
+  return json({
+    developer: true,
+    email: io.email,
+    ultimo: totale <= 1,
+    uuid: mio?.uuid ?? null,
+    nome: mio?.uuid ? (mio.nome ?? null) : null,
+    corona: (mio?.corona ?? 1) === 1,
+  });
+}
+
+/**
+ * POST /v1/dev/collega — collega l'email del developer al suo account Minecraft.
+ * Servono DUE prove nella STESSA richiesta:
+ *  - X-Voltix-Id: l'ID token Microsoft (già controllato da sviluppatoreDallaRichiesta → conferma l'email);
+ *  - Authorization: Bearer <token Voltix>, che il server dà solo dopo aver verificato le firme di Mojang
+ *    con la sfida monouso (→ conferma UUID e nome Minecraft).
+ * Il nome non si salva qui: si legge sempre da "utenti", che si aggiorna a ogni accesso a Voltix.
+ * Un UUID può essere collegato a un solo developer: se era di un altro, passa a questo.
+ */
+export async function collegaSviluppatore(richiesta: Request, env: Ambiente, io: Sviluppatore): Promise<Response> {
+  const giocatore = await giocatoreDallaRichiesta(richiesta, env);
+  const adesso = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE sviluppatori SET uuid = NULL, collegato_il = NULL WHERE uuid = ?1 AND email <> ?2").bind(giocatore.uuid, io.email),
+    env.DB.prepare("UPDATE sviluppatori SET uuid = ?1, collegato_il = ?2 WHERE email = ?3").bind(giocatore.uuid, adesso, io.email),
+    env.DB.prepare(
+      "INSERT INTO registro_sviluppatori (azione, email, da, quando) SELECT 'collegato', ?1, ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM registro_sviluppatori WHERE azione = 'collegato' AND email = ?1)",
+    ).bind(io.email, adesso),
+  ]);
+  const riga = await env.DB.prepare("SELECT nome FROM utenti WHERE uuid = ?1").bind(giocatore.uuid).first<{ nome: string }>();
+  return json({ ok: true, uuid: giocatore.uuid, nome: riga?.nome ?? giocatore.nome });
 }
 
 /** GET /v1/dev/sviluppatori → {"sviluppatori":[...],"totale","ultimo"} */
 export async function elencoSviluppatori(env: Ambiente, io: Sviluppatore): Promise<Response> {
   const { results } = await env.DB.prepare(
-    "SELECT email, aggiunto_da, aggiunto_il FROM sviluppatori ORDER BY aggiunto_il, email",
-  ).all<{ email: string; aggiunto_da: string; aggiunto_il: number }>();
+    `SELECT s.email, s.aggiunto_da, s.aggiunto_il, s.uuid, s.corona, u.nome
+     FROM sviluppatori s LEFT JOIN utenti u ON u.uuid = s.uuid ORDER BY s.aggiunto_il, s.email`,
+  ).all<{ email: string; aggiunto_da: string; aggiunto_il: number; uuid: string | null; corona: number; nome: string | null }>();
   const sviluppatori = results.map((r) => ({
     email: r.email,
     aggiuntoDa: r.aggiunto_da,
     aggiuntoIl: r.aggiunto_il,
     io: r.email === io.email,
+    // Nome Minecraft vero (null = "In attesa del primo accesso"): si aggiorna da solo se lo cambia.
+    uuid: r.uuid,
+    nome: r.uuid ? r.nome : null,
+    corona: r.corona === 1,
   }));
   return json({ sviluppatori, totale: sviluppatori.length, ultimo: sviluppatori.length === 1 });
 }

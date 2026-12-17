@@ -22,6 +22,10 @@ public sealed partial class Ponte
     private bool _developer;
     private string? _emailDeveloper;
     private string? _accountDeveloper;
+    // Il mio account Minecraft collegato (lo dice il server) e se mostro la corona.
+    private string? _nomeDeveloper;
+    private string? _uuidDeveloper;
+    private bool _coronaDeveloper = true;
 
     private void RegistraAzioniDeveloper()
     {
@@ -49,6 +53,8 @@ public sealed partial class Ponte
         _azioni["dev.installaVersione"] = d => InstallaVersioneDeveloperAsync(Testo(d, "versione"));
         _azioni["dev.restaSu"] = d => Task.FromResult(ImpostaRestaSu(d?["attivo"]?.GetValue<bool>() == true));
         _azioni["dev.diagnostica"] = _ => Task.FromResult<JsonNode?>(Diagnostica());
+        _azioni["dev.testa"] = d => TestaDeveloperAsync(Testo(d, "uuid"));
+        _azioni["dev.corona"] = d => ImpostaCoronaAsync(d?["visibile"]?.GetValue<bool>() == true);
     }
 
     private static long Numero(JsonNode? d, string chiave) =>
@@ -252,7 +258,76 @@ public sealed partial class Ponte
     {
         ["attivo"] = _developer,
         ["email"] = _developer ? _emailDeveloper : null,
+        ["nome"] = _developer ? _nomeDeveloper : null,
+        ["uuid"] = _developer ? _uuidDeveloper : null,
+        ["corona"] = _developer && _coronaDeveloper,
     };
+
+    /// <summary>Legge dalla risposta del server il mio account collegato e la corona.</summary>
+    private void LeggiCollegamento(JsonNode? r)
+    {
+        _uuidDeveloper = r?["uuid"]?.GetValue<string>();
+        _nomeDeveloper = r?["nome"]?.GetValue<string>();
+        if (r?["corona"] is JsonValue c && c.TryGetValue<bool>(out var corona)) _coronaDeveloper = corona;
+    }
+
+    /// <summary>
+    /// Collega (in automatico) l'email del developer al suo account Minecraft.
+    /// Il server lo fa SOLO se nella stessa richiesta ci sono l'ID token Microsoft e la sessione Voltix
+    /// verificata con le firme di Mojang. Lo facciamo solo se l'account Minecraft attivo appartiene
+    /// allo stesso account Microsoft del developer. Ad ogni accesso: così il nome si aggiorna da solo.
+    /// </summary>
+    private async Task CollegaDeveloperAsync()
+    {
+        try
+        {
+            if (!_developer || !_voltix.Collegato || _attivo == null || _accountDeveloper == null) return;
+            if (_account.AccountMicrosoftDi(_attivo.Info.Id) != _accountDeveloper) return;
+            var token = await _account.IdTokenAsync(_accountDeveloper, Ct);
+            if (token == null) return;
+            var r = await _voltix.DeveloperConSessioneAsync(HttpMethod.Post, "/v1/dev/collega", new JsonObject(), token, Ct);
+            _uuidDeveloper = r?["uuid"]?.GetValue<string>();
+            _nomeDeveloper = r?["nome"]?.GetValue<string>();
+            _log.Info("Developer collegato al suo account Minecraft.");
+            MandaEvento("developer", StatoDeveloper());
+        }
+        catch (ErroreVoltix ev)
+        {
+            _log.Avviso("Collegamento developer non riuscito: " + ev.PerLog());
+        }
+        catch (Exception ex)
+        {
+            _log.Avviso($"Collegamento developer non riuscito: {ex.GetType().Name}");
+        }
+    }
+
+    private readonly Dictionary<string, string?> _testeDeveloper = new();
+
+    /// <summary>La skin pubblica di un developer (per disegnarne la testa), presa da Mojang e tenuta in memoria.</summary>
+    private async Task<JsonNode?> TestaDeveloperAsync(string uuid)
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        uuid = uuid.Replace("-", "").ToLowerInvariant();
+        if (uuid.Length != 32 || !uuid.All(Uri.IsHexDigit)) throw new ErroreUtente("Dati mancanti.");
+        if (!_testeDeveloper.TryGetValue(uuid, out var immagine))
+        {
+            try { immagine = await _mojang.ImmagineComeDataUrlAsync(await _mojang.UrlSkinPubblicaAsync(uuid, Ct), Ct); }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or TaskCanceledException) { immagine = null; }
+            _testeDeveloper[uuid] = immagine;
+        }
+        return immagine;
+    }
+
+    /// <summary>"Mostra la mia corona": la scelta si salva sul server (vale solo per me).</summary>
+    private async Task<JsonNode?> ImpostaCoronaAsync(bool visibile)
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        if (_uuidDeveloper == null) throw new ErroreUtente("Entra prima a Voltix con il tuo account Minecraft.");
+        var r = await _voltix.PostAsync("/v1/corona", new JsonObject { ["visibile"] = visibile }, Ct);
+        _coronaDeveloper = r?["corona"]?.GetValue<bool>() ?? visibile;
+        MandaEvento("developer", StatoDeveloper());
+        return StatoDeveloper();
+    }
 
     /// <summary>Quale account Microsoft usare: quello attivo, altrimenti l'ultimo entrato col browser.</summary>
     private string? AccountMicrosoftPerDeveloper()
@@ -286,8 +361,14 @@ public sealed partial class Ponte
             if (token == null) { ImpostaDeveloper(false, null, null); return; }
             var r = await _voltix.DeveloperAsync(HttpMethod.Post, "/v1/dev/verifica", new JsonObject(), token, Ct);
             var ok = r?["developer"]?.GetValue<bool>() == true;
+            if (ok) LeggiCollegamento(r);
             ImpostaDeveloper(ok, r?["email"]?.GetValue<string>(), account);
-            if (ok) _log.Info("Account developer confermato dal server.");
+            if (ok)
+            {
+                _log.Info("Account developer confermato dal server.");
+                MandaEvento("developer", StatoDeveloper());
+                await CollegaDeveloperAsync();
+            }
         }
         catch (ErroreVoltix ev) when (ev.Stato == 403)
         {

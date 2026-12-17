@@ -192,6 +192,13 @@ public sealed class ServerVoltix
     public Task<JsonNode?> DeveloperAsync(HttpMethod metodo, string percorso, JsonNode? corpo, string idToken, CancellationToken ct) =>
         ChiamaAsync(metodo, percorso, corpo, false, ct, idToken);
 
+    /// <summary>
+    /// Chiamata con DUE prove insieme: il token Voltix (identità Minecraft verificata con le firme di Mojang)
+    /// e l'ID token Microsoft (email del developer). Serve per collegare il developer al suo account Minecraft.
+    /// </summary>
+    public Task<JsonNode?> DeveloperConSessioneAsync(HttpMethod metodo, string percorso, JsonNode? corpo, string idToken, CancellationToken ct) =>
+        ChiamaAsync(metodo, percorso, corpo, true, ct, idToken);
+
     private async Task<JsonNode?> ChiamaAsync(HttpMethod metodo, string percorso, JsonNode? corpo, bool protetta, CancellationToken ct, string? idToken = null)
     {
         if (Spento) throw new ErroreVoltix(403, "online_spente", "Le funzioni online di Voltix sono spente (Impostazioni).");

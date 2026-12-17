@@ -62,6 +62,9 @@ public class ListaImpostazioni {
 		aggiornaTrascinamento(mx, my);
 		double cy = y;
 		for (Impostazione<?> imp : gruppo.impostazioni()) {
+			if (!imp.visibile()) {
+				continue;
+			}
 			if (imp instanceof ImpBooleana) {
 				cy += booleana(r, (ImpBooleana) imp, x, cy, l, mx, my);
 			} else if (imp instanceof ImpNumero) {

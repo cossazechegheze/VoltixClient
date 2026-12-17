@@ -33,6 +33,11 @@ public abstract class Impostazione<T> {
 		return valore;
 	}
 
+	/** Se falso, la riga non compare nel menu (es. "Mostra la mia corona" per chi non è developer). */
+	public boolean visibile() {
+		return true;
+	}
+
 	public void imposta(T nuovo) {
 		this.valore = nuovo;
 	}

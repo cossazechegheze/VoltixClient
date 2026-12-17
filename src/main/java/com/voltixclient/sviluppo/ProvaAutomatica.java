@@ -133,7 +133,7 @@ public final class ProvaAutomatica {
 			mc.startIntegratedServer("VoltixProva" + System.currentTimeMillis(), "VoltixProva", info);
 		});
 		passo(80, () -> mc.player != null && mc.world != null, () -> {
-			v.server.registraFinto(AMICO.toString().replace("-", ""), "AmicoVoltix");
+			v.server.registraFinto(AMICO.toString().replace("-", ""), "AmicoVoltix", true); // developer finto: ha la corona
 			mc.player.sendChatMessage("/effect @p 1 600 1");
 			mc.player.sendChatMessage("/effect @p 12 600 0");
 			mc.player.sendChatMessage("/replaceitem entity @p slot.armor.head diamond_helmet");
@@ -242,6 +242,37 @@ public final class ProvaAutomatica {
 		passo(2, () -> verifica("Server Voltix di prova collegato", v.server.collegato()));
 		passo(2, () -> verifica("Logo sul giocatore finto Voltix", v.utenti.mostraLogo(AMICO)));
 		passo(2, () -> verifica("Logo sul mio nome", v.utenti.mostraLogo(mc.player.getUuid())));
+
+		// --- 7. Corona dei developer (sul nametag, a sinistra del logo e del nome) ---
+		passo(2, () -> {
+			verifica("Corona sul developer finto (decisa dal server)", v.utenti.mostraCorona(AMICO));
+			verifica("Ordine: corona, logo, nome",
+				com.voltixclient.render.EtichettaNome.xCorona(true) < com.voltixclient.render.EtichettaNome.xLogo()
+				&& com.voltixclient.render.EtichettaNome.xLogo() + com.voltixclient.render.EtichettaNome.LATO_LOGO <= 0);
+			verifica("Corona alta come il testo (8 pixel)", com.voltixclient.render.EtichettaNome.ALTEZZA_CORONA == 8);
+			verifica("Io sono developer nella prova: c'è \"Mostra la mia corona\"", v.server.sonoDeveloper());
+			verifica("La mia corona è visibile", v.utenti.mostraCorona(mc.player.getUuid()));
+			// Vicino al developer finto, per vedere bene il suo nametag.
+			mc.player.refreshPositionAndAngles(mc.player.x, mc.player.y, mc.player.z + 1.2, 0f, 0f);
+		});
+		passo(20, () -> screenshot("7_corona_nametag"));
+		// Me stesso in terza persona (F5): anche io vedo la mia corona.
+		passo(2, () -> mc.options.perspective = 2);
+		passo(20, () -> screenshot("7b_corona_f5"));
+		// "Mostra la mia corona" spento: sparisce SOLO la mia, quella del developer finto resta.
+		passo(2, () -> v.moduli.get(com.voltixclient.moduli.visuali.NametagModulo.class).impostazioni().stream()
+			.filter(i -> i instanceof com.voltixclient.core.impostazioni.ImpCorona).findFirst()
+			.ifPresent(i -> ((com.voltixclient.core.impostazioni.ImpCorona) i).inverti()));
+		passo(40, () -> {
+			verifica("Mostra la mia corona spento: la mia corona sparisce", !v.utenti.mostraCorona(mc.player.getUuid()));
+			verifica("…ma quella dell'altro developer resta", v.utenti.mostraCorona(AMICO));
+		});
+		passo(20, () -> screenshot("7c_corona_nascosta_f5"));
+		passo(2, () -> v.server.impostaCorona(true));
+		passo(40, () -> {
+			verifica("Mostra la mia corona riacceso", v.utenti.mostraCorona(mc.player.getUuid()));
+			mc.options.perspective = 0;
+		});
 		passo(5, () -> {
 			for (com.voltixclient.core.modulo.Modulo m : v.moduli.tutti()) {
 				m.impostaAttivo(m.attivoDiBase());

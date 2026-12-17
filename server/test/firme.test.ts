@@ -76,6 +76,44 @@ describe("auth/verifica con le firme di Mojang", () => {
     });
   }
 
+  it("sfida riusata: la stessa richiesta (anche se tutta giusta) funziona solo la prima volta", async () => {
+    const nome = nomeNuovo("Firma");
+    const uuid = uuidNuovo();
+    const { dati: sfida } = await chiama("POST", "/v1/auth/inizia", { corpo: { nome } });
+    const corpo = { nome, serverId: sfida.serverId, ...(await prova(uuid, nome, sfida.serverId)) };
+    expect((await verifica(corpo)).stato).toBe(200);
+    const { stato, dati } = await verifica(corpo);
+    expect(stato).toBe(401);
+    expect(dati).toMatchObject({ errore: "sfida_non_valida", dettaglio: "sfida_usata_o_sconosciuta" });
+  });
+
+  it("certificato copiato da un altro giocatore: senza la sua chiave privata la firma della sfida è falsa", async () => {
+    const nome = nomeNuovo("Firma");
+    const uuid = uuidNuovo();
+    const { dati: sfida } = await chiama("POST", "/v1/auth/inizia", { corpo: { nome } });
+    const vittima = await prova(uuid, nome, sfida.serverId);
+    // Chi ha copiato il certificato firma la sfida con una chiave sua.
+    const ladro = (await crypto.subtle.generateKey(RSA("SHA-256"), true, ["sign", "verify"])) as CryptoKeyPair;
+    const firmaFalsa = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", ladro.privateKey, testo(testoSfida(sfida.serverId, uuid)));
+    const { stato, dati } = await verifica({ nome, serverId: sfida.serverId, ...vittima, firmaSfida: b64(firmaFalsa) });
+    expect(stato).toBe(401);
+    expect(dati.dettaglio).toBe("firma_sfida");
+    // E la sfida ormai è bruciata: non si può riprovare con la stessa.
+    expect((await verifica({ nome, serverId: sfida.serverId, ...vittima })).dati.dettaglio).toBe("sfida_usata_o_sconosciuta");
+  });
+
+  it("firma di Mojang falsificata (un byte cambiato): 401 firma_certificato", async () => {
+    const nome = nomeNuovo("Firma");
+    const uuid = uuidNuovo();
+    const { dati: sfida } = await chiama("POST", "/v1/auth/inizia", { corpo: { nome } });
+    const p = await prova(uuid, nome, sfida.serverId);
+    const byte = Uint8Array.from(atob(p.firmaMojang), (c) => c.charCodeAt(0));
+    byte[10] ^= 1;
+    const { stato, dati } = await verifica({ nome, serverId: sfida.serverId, ...p, firmaMojang: b64(byte) });
+    expect(stato).toBe(401);
+    expect(dati.dettaglio).toBe("firma_certificato");
+  });
+
   it("rifiuta un certificato firmato da una chiave che non è di Mojang", async () => {
     const nome = nomeNuovo("Firma");
     const uuid = uuidNuovo();

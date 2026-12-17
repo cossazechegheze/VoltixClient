@@ -10,7 +10,7 @@ import { giocatoreDallaRichiesta, iniziaAccesso, registraProva, verificaAccesso 
 import { controllaLimite } from "./limiti";
 import { aggiornaPresenza } from "./presenza";
 import { accettaRichiesta, cercaAmici, elencoAmici, mandaRichiesta, rifiutaRichiesta, rimuoviAmico } from "./amici";
-import { cambiaCosmetici, controllaUtenti, immagineMantello, mostraCosmetici } from "./cosmetici";
+import { cambiaCorona, cambiaCosmetici, controllaUtenti, immagineMantello, mostraCosmetici } from "./cosmetici";
 import { mostraRegole, regoleSviluppatore, salvaRegole } from "./regole";
 import { cambiaNotizia, cancellaNotizia, creaNotizia, elencoNotizie, tutteLeNotizie } from "./notizie";
 import {
@@ -22,6 +22,7 @@ import {
   sviluppatoreDallaRichiesta,
   togliMe,
   verificaSviluppatore,
+  collegaSviluppatore,
 } from "./sviluppatori";
 const TRENTA_GIORNI = 30 * 24 * 60 * 60 * 1000;
 
@@ -54,6 +55,7 @@ const protette: Record<string, Protetta> = {
   "POST /v1/amici/rimuovi": (r, env, io) => rimuoviAmico(r, env, io),
   "GET /v1/cosmetici": (_r, env, io) => mostraCosmetici(env, io),
   "POST /v1/cosmetici": (r, env, io) => cambiaCosmetici(r, env, io),
+  "POST /v1/corona": (r, env, io) => cambiaCorona(r, env, io),
 };
 
 /** Una funzione che risponde a una pagina dei developer. "id" c'è solo nei percorsi con ":id". */
@@ -64,6 +66,7 @@ type DaSviluppatore = (richiesta: Request, env: Ambiente, io: Sviluppatore, id: 
 // ATTENZIONE: non esiste (e non deve esistere) una pagina per togliere un ALTRO developer.
 const sviluppatori: Record<string, DaSviluppatore> = {
   "POST /v1/dev/verifica": (_r, env, io) => verificaSviluppatore(env, io),
+  "POST /v1/dev/collega": (r, env, io) => collegaSviluppatore(r, env, io),
   "GET /v1/dev/sviluppatori": (_r, env, io) => elencoSviluppatori(env, io),
   "POST /v1/dev/sviluppatori": (r, env, io) => aggiungiSviluppatore(r, env, io),
   "POST /v1/dev/sviluppatori/togli-me": (_r, env, io) => togliMe(env, io),
@@ -163,5 +166,6 @@ export default {
   // Ogni notte (vedi "crons" in wrangler.jsonc): cancelliamo le richieste di amicizia più vecchie di 30 giorni.
   async scheduled(_controllo: ScheduledController, env: Ambiente): Promise<void> {
     await env.DB.prepare("DELETE FROM richieste WHERE creata < ?1").bind(Date.now() - TRENTA_GIORNI).run();
+    await env.DB.prepare("DELETE FROM sfide WHERE scade < ?1").bind(Date.now()).run();
   },
 } satisfies ExportedHandler<Ambiente>;

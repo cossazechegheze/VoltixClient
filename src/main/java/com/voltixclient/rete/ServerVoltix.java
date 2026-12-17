@@ -55,6 +55,45 @@ public final class ServerVoltix {
 	/** I cosmetici che ho scelto io (dal launcher): logo sul nome e mantello. */
 	public volatile boolean mioLogo = true;
 	public volatile boolean mioMantello = false;
+	/** La mia corona da developer: null = non sono un developer collegato (lo dice il server). */
+	private volatile Boolean miaCorona = null;
+
+	/** Vero se il server dice che sono un developer collegato (solo allora c'è "Mostra la mia corona"). */
+	public boolean sonoDeveloper() {
+		return collegato() && miaCorona != null;
+	}
+
+	/** La mia corona è visibile? (solo se il server mi riconosce come developer) */
+	public boolean miaCoronaVisibile() {
+		return collegato() && Boolean.TRUE.equals(miaCorona);
+	}
+
+	/**
+	 * "Mostra la mia corona": chiede al server di cambiarla. Il server cambia SOLO la mia
+	 * (quella dell'UUID del mio token) e risponde 403 se non sono developer.
+	 */
+	public void impostaCorona(final boolean visibile) {
+		if (!sonoDeveloper()) {
+			return;
+		}
+		final Boolean prima = miaCorona;
+		miaCorona = visibile; // subito, così l'interruttore risponde; se il server dice no, torniamo indietro
+		inBackground(() -> {
+			try {
+				JsonObject corpo = new JsonObject();
+				corpo.addProperty("visibile", visibile);
+				JsonObject r = chiama("POST", "/v1/corona", corpo);
+				if (r != null && r.has("corona")) {
+					miaCorona = r.get("corona").getAsBoolean();
+				} else {
+					miaCorona = prima;
+				}
+			} catch (Exception e) {
+				miaCorona = prima;
+				VoltixClient.LOG.info("Server Voltix: corona non cambiata");
+			}
+		});
+	}
 
 	public boolean collegato() {
 		return token != null;
@@ -110,6 +149,7 @@ public final class ServerVoltix {
 					java.util.UUID id = profilo.getId() != null ? profilo.getId()
 							: java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + profilo.getName()).getBytes(StandardCharsets.UTF_8));
 					richiesta.addProperty("uuid", id.toString().replace("-", ""));
+					richiesta.addProperty("developer", true); // nella prova sono un developer finto (per la corona)
 					JsonObject r = chiama("POST", "/v1/prova/registra", richiesta);
 					token = r.get("token").getAsString();
 					mioUuid = r.get("uuid").getAsString();
@@ -148,6 +188,7 @@ public final class ServerVoltix {
 					mioLogo = !scelti.has("logo") || scelti.get("logo").getAsBoolean();
 					mioMantello = scelti.has("mantello") && scelti.get("mantello").getAsBoolean();
 				}
+				miaCorona = leggiCorona(cosmetici);
 			} catch (Exception e) {
 				// Nessun account vero (es. sviluppo), niente internet o server spento: pazienza.
 				VoltixClient.LOG.info("Server Voltix non disponibile: " + e.getClass().getSimpleName());
@@ -174,6 +215,14 @@ public final class ServerVoltix {
 		corpo.add("uuids", lista);
 		JsonObject risposta = chiama("POST", "/v1/utenti/controlla", corpo);
 		return risposta != null && risposta.has("voltix") ? risposta.getAsJsonObject("voltix") : null;
+	}
+
+	/** Dalla risposta di /v1/cosmetici: "corona" è null (non developer), true o false. */
+	static Boolean leggiCorona(JsonObject cosmetici) {
+		if (cosmetici == null || !cosmetici.has("corona") || !cosmetici.get("corona").isJsonPrimitive()) {
+			return null;
+		}
+		return cosmetici.get("corona").getAsBoolean();
 	}
 
 	/** Il file delle regole dei server (pubblico, non serve accedere). */
@@ -228,7 +277,7 @@ public final class ServerVoltix {
 	}
 
 	/** Per la prova automatica: registra un giocatore finto sul server locale. */
-	public void registraFinto(String uuid, String nome) {
+	public void registraFinto(String uuid, String nome, boolean developer) {
 		if (!modalitaProva()) {
 			return;
 		}
@@ -237,6 +286,7 @@ public final class ServerVoltix {
 				JsonObject r = new JsonObject();
 				r.addProperty("uuid", uuid);
 				r.addProperty("nome", nome);
+				r.addProperty("developer", developer);
 				chiama("POST", "/v1/prova/registra", r);
 			} catch (IOException e) {
 				VoltixClient.LOG.warn("Prova: registrazione finta non riuscita");
