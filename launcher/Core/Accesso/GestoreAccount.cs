@@ -34,6 +34,22 @@ public sealed class GestoreAccount
     private IPublicClientApplication? _msal;
     private JELoginHandler? _gestore;
 
+    /// <summary>
+    /// Permessi chiesti a Microsoft: XboxLive.signin (per giocare) + "email" (per riconoscere i developer).
+    /// MSAL aggiunge da solo openid, profile e offline_access (vedi Microsoft Learn, "scopes-oidc").
+    /// </summary>
+    public static readonly string[] PermessiAccesso = ["XboxLive.signin", "email"];
+
+    // L'ultimo ID token ricevuto da Microsoft: resta SOLO in memoria (mai su disco, mai nei log).
+    private string? _idToken;
+    private string? _idTokenAccount;
+
+    /// <summary>
+    /// L'identificativo (opaco, non è l'email) dell'ultimo account Microsoft che è entrato col browser.
+    /// Serve per riconoscere i developer anche se poi Xbox o Minecraft hanno dato errore.
+    /// </summary>
+    public string? UltimoAccountMicrosoft { get; private set; }
+
     /// <summary>Tempo massimo per completare l'accesso nel browser.</summary>
     public static readonly TimeSpan TempoMassimoAccesso = TimeSpan.FromMinutes(5);
 
@@ -116,8 +132,18 @@ public sealed class GestoreAccount
         tempo.CancelAfter(TempoMassimoAccesso);
         _log?.Info("Accesso Microsoft: apro il browser di sistema.");
 
+        // 1) Login Microsoft nel browser di sistema: lo facciamo noi con MSAL, così teniamo
+        //    l'ID token anche se dopo Xbox o Minecraft danno errore (serve per la pagina Developer).
+        var risultato = await _msal!.AcquireTokenInteractive(PermessiAccesso)
+            .WithUseEmbeddedWebView(false)
+            .WithPrompt(Prompt.SelectAccount)
+            .ExecuteAsync(tempo.Token);
+        RicordaIdToken(risultato);
+        _log?.Info("Accesso Microsoft riuscito, ora Xbox e Minecraft.");
+
+        // 2) Xbox Live e Minecraft, con il risultato del passo 1.
         var auth = Gestore.CreateAuthenticatorWithNewAccount(tempo.Token);
-        auth.AddMsalOAuth(_msal!, msal => msal.SystemBrowser());
+        auth.AddMsalOAuth(_msal!, msal => msal.FromResult(risultato));
         // Modalità Xbox "Basic": quella permessa con un ID applicazione nostro (Sisu no).
         auth.AddForceXboxAuthForJE(xbox => xbox.Basic());
         auth.AddForceJEAuthenticator();
@@ -144,6 +170,71 @@ public sealed class GestoreAccount
         return Completa(sessione);
     }
 
+    private void RicordaIdToken(AuthenticationResult r)
+    {
+        var home = r.Account?.HomeAccountId?.Identifier;
+        if (string.IsNullOrEmpty(home)) return;
+        UltimoAccountMicrosoft = home;
+        _idToken = r.IdToken;
+        _idTokenAccount = home;
+    }
+
+    /// <summary>L'identificativo Microsoft (opaco) di un account salvato, o null.</summary>
+    public string? AccountMicrosoftDi(string id)
+    {
+        var a = Trova(id);
+        if (a == null) return null;
+        try { return MsalHomeAccountIdSource.Default.Get(a.SessionStorage); } catch { return null; }
+    }
+
+    /// <summary>
+    /// Restituisce un ID token valido (almeno 5 minuti) per l'account Microsoft indicato,
+    /// senza aprire il browser. Se non si può (permesso "email" mai dato, account uscito…) → null.
+    /// Il token resta in memoria e va SOLO al server Voltix per la verifica developer.
+    /// </summary>
+    public async Task<string?> IdTokenAsync(string? accountMicrosoft, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(accountMicrosoft) || _msal == null) return null;
+        if (_idTokenAccount == accountMicrosoft && ScadeTra(_idToken) > TimeSpan.FromMinutes(5)) return _idToken;
+        try
+        {
+            var account = await _msal.GetAccountAsync(accountMicrosoft);
+            if (account == null) return null;
+            var r = await _msal.AcquireTokenSilent(PermessiAccesso, account).ExecuteAsync(ct);
+            if (ScadeTra(r.IdToken) <= TimeSpan.FromMinutes(5))
+                r = await _msal.AcquireTokenSilent(PermessiAccesso, account).WithForceRefresh(true).ExecuteAsync(ct);
+            RicordaIdToken(r);
+            return ScadeTra(r.IdToken) > TimeSpan.Zero ? r.IdToken : null;
+        }
+        catch (MsalUiRequiredException ex)
+        {
+            // Per esempio un account aggiunto con la 2.0.0, che non aveva il permesso "email".
+            _log?.Info($"ID token non disponibile senza browser ({ex.ErrorCode}).");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _log?.Avviso($"ID token non disponibile: {ex.GetType().Name}");
+            return null;
+        }
+    }
+
+    /// <summary>Quanto manca alla scadenza di un JWT (legge solo "exp", non controlla la firma).</summary>
+    public static TimeSpan ScadeTra(string? jwt)
+    {
+        try
+        {
+            var parti = jwt?.Split('.');
+            if (parti is not { Length: >= 2 }) return TimeSpan.Zero;
+            var b = parti[1].Replace('-', '+').Replace('_', '/');
+            b = b.PadRight(b.Length + (4 - b.Length % 4) % 4, '=');
+            var json = System.Text.Json.Nodes.JsonNode.Parse(Convert.FromBase64String(b));
+            var exp = json?["exp"]?.GetValue<long>() ?? 0;
+            return DateTimeOffset.FromUnixTimeSeconds(exp) - DateTimeOffset.UtcNow;
+        }
+        catch { return TimeSpan.Zero; }
+    }
+
     private AccountAttivo Completa(MSession sessione)
     {
         // Cerchiamo l'account appena usato (quello con lo stesso UUID, o il più recente).
@@ -166,6 +257,8 @@ public sealed class GestoreAccount
         if (account == null) return;
         string? homeId = null;
         try { homeId = MsalHomeAccountIdSource.Default.Get(account.SessionStorage); } catch { }
+        if (homeId != null && homeId == _idTokenAccount) { _idToken = null; _idTokenAccount = null; }
+        if (homeId != null && homeId == UltimoAccountMicrosoft) UltimoAccountMicrosoft = null;
 
         try { await Gestore.Signout(account, ct); }
         catch (Exception ex) { _log?.Avviso($"Uscita: {ex.GetType().Name}"); }

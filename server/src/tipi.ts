@@ -19,10 +19,22 @@ export interface Ambiente {
   MODALITA_PROVA?: string;
   /** Indirizzo dei server di Mojang (lo cambiamo solo nei test) */
   MOJANG_SESSION_URL?: string;
+  /**
+   * Chiavi Microsoft finte (JSON di un JWKS) per i test dei developer.
+   * Vengono usate SOLO se MODALITA_PROVA è "1": in produzione sono ignorate.
+   */
+  JWKS_PROVA?: string;
+  /** Email del primo developer (segreto Cloudflare, mai nel repository). Usata una volta sola. */
+  PRIMO_DEVELOPER?: string;
 }
 
 /** Il giocatore che ha fatto la richiesta (letto dal token). */
 export interface Giocatore {
   uuid: string;
   nome: string;
+}
+
+/** Il developer che ha fatto la richiesta (riconosciuto con l'ID token Microsoft). */
+export interface Sviluppatore {
+  email: string;
 }

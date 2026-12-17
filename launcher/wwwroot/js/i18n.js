@@ -90,6 +90,14 @@ const TESTI = {
 
     "agg.disponibile": "Nuova versione {0} disponibile", "agg.nessuno": "Hai già l'ultima versione.",
     "agg.attuale": "Versione attuale: {0}", "agg.scarico": "Scarico l'aggiornamento… {0}%",
+    "agg.titolo": "VoltixClient {0} è disponibile", "agg.pubblicata": "Pubblicata il {0} · ora hai la {1}",
+    "agg.dopo": "Più tardi", "agg.installa": "Scarica e installa", "agg.verificato": "File verificato (SHA-256 ok).",
+    "agg.attesaGioco": "Pronto: chiudi il gioco e l'aggiornamento parte da solo (non aggiorno mai con il gioco aperto).",
+    "agg.installo": "Installo… il launcher si chiude e si riapre da solo.", "agg.bloccato": "Aggiornamenti in pausa: \"Resta su questa versione\" è attivo (pagina Developer).",
+    "agg.cache": "GitHub non risponde: uso l'ultimo controllo salvato.", "agg.senzaNote": "Nessuna nota per questa versione.",
+    "err.titolo": "Accesso non riuscito", "err.codice": "Codice errore", "err.copia": "Copia dettagli", "err.copiato": "Dettagli copiati: incollali nel messaggio per chi ti aiuta.",
+    "menu.developer": "Developer", "dev.titolo": "Developer", "dev.sottotitolo": "Sei entrato come developer ({0}). Il server ricontrolla il tuo account a ogni operazione.",
+    "dev.sDeveloper": "Developer", "dev.sVersioni": "Versioni", "dev.sServer": "Server Voltix", "dev.sNotizie": "Notizie", "dev.sRegole": "Regole server", "dev.sDiagnostica": "Diagnostica",
 
     "tempo.adesso": "adesso", "tempo.unOra": "un'ora fa", "tempo.ieri": "ieri", "tempo.minuti": "{0} minuti fa", "tempo.ore": "{0} ore fa", "tempo.giorni": "{0} giorni fa",
   },

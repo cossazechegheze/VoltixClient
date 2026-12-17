@@ -115,12 +115,21 @@ public sealed class ServerVoltix
     public Task<JsonNode?> PostAsync(string percorso, JsonNode corpo, CancellationToken ct) => ChiamaAsync(HttpMethod.Post, percorso, corpo, true, ct);
     public Task<JsonNode?> GetPubblicoAsync(string percorso, CancellationToken ct) => ChiamaAsync(HttpMethod.Get, percorso, null, false, ct);
 
-    private async Task<JsonNode?> ChiamaAsync(HttpMethod metodo, string percorso, JsonNode? corpo, bool protetta, CancellationToken ct)
+    /// <summary>
+    /// Chiamata alle funzioni Developer: al posto del token Voltix mandiamo l'ID token di Microsoft
+    /// (intestazione X-Voltix-Id). Il server controlla firma, app, scadenza e solo dopo legge l'email.
+    /// Il server non lo salva; il launcher non lo scrive mai nel log.
+    /// </summary>
+    public Task<JsonNode?> DeveloperAsync(HttpMethod metodo, string percorso, JsonNode? corpo, string idToken, CancellationToken ct) =>
+        ChiamaAsync(metodo, percorso, corpo, false, ct, idToken);
+
+    private async Task<JsonNode?> ChiamaAsync(HttpMethod metodo, string percorso, JsonNode? corpo, bool protetta, CancellationToken ct, string? idToken = null)
     {
         if (Spento) throw new ErroreVoltix(403, "online_spente", "Le funzioni online di Voltix sono spente (Impostazioni).");
         if (protetta && _token == null) throw new ErroreVoltix(401, "non_collegato", "Non sei collegato a Voltix.");
         using var r = new HttpRequestMessage(metodo, Base + percorso);
         if (protetta) r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        if (idToken != null) r.Headers.TryAddWithoutValidation("X-Voltix-Id", idToken);
         if (corpo != null) r.Content = new StringContent(corpo.ToJsonString(), Encoding.UTF8, "application/json");
         using var risposta = await _http.SendAsync(r, ct);
         var testo = await risposta.Content.ReadAsStringAsync(ct);

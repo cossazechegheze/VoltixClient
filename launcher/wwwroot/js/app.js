@@ -54,9 +54,56 @@ async function prova(azione, dati, { silenzioso = false } = {}) {
   try {
     return await ponte.chiama(azione, dati);
   } catch (e) {
-    if (!silenzioso) notifica(e.message, "errore", 7000);
+    // Errore di accesso "generico": mostriamo anche il codice e il pulsante "Copia dettagli".
+    if (e.extra && e.extra.codiceErrore) mostraErroreConCodice(e);
+    else if (!silenzioso) notifica(e.message, "errore", 7000);
     throw e;
   }
+}
+
+/** Finestra con messaggio, codice errore corto e "Copia dettagli" (testo già ripulito da C#). */
+function mostraErroreConCodice(e) {
+  $("#erroreTesto").textContent = e.message;
+  $("#erroreCodice").textContent = e.extra.codiceErrore;
+  const m = $("#modaleErrore");
+  m.classList.add("aperto");
+  $("#erroreChiudi").onclick = () => m.classList.remove("aperto");
+  $("#erroreCopia").onclick = async () => {
+    try { await ponte.chiama("appunti.copia", { testo: `Codice errore: ${e.extra.codiceErrore}\n${e.extra.dettagli || ""}` }); notifica(t("err.copiato"), "successo"); }
+    catch (x) { notifica(x.message, "errore"); }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Aggiornamenti: avviso con note, "Scarica e installa" o "Più tardi"
+// ---------------------------------------------------------------------------
+function apriAggiornamento(d) {
+  S.aggiornamento = d;
+  $("#aggTitolo").textContent = t("agg.titolo", d.versione);
+  $("#aggData").textContent = t("agg.pubblicata", d.data || "—", d.attuale || S.versioneApp);
+  $("#aggNote").textContent = (d.note || "").trim() || t("agg.senzaNote");
+  $("#aggAvanzamento").classList.add("nascosto");
+  $("#aggInstalla").disabled = false;
+  $("#aggDopo").disabled = false;
+  $("#modaleAggiornamento").classList.add("aperto");
+}
+
+async function installaAggiornamento() {
+  $("#aggInstalla").disabled = true;
+  $("#aggAvanzamento").classList.remove("nascosto");
+  $("#aggStato").textContent = t("agg.scarico", 0);
+  try { await prova("aggiornamenti.installa"); }
+  catch { $("#aggInstalla").disabled = false; $("#aggAvanzamento").classList.add("nascosto"); }
+}
+
+function avanzamentoAggiornamento(d) {
+  if ($("#modaleAggiornamento").classList.contains("aperto")) $("#aggAvanzamento").classList.remove("nascosto");
+  const testi = { download: t("agg.scarico", Math.round(d.percentuale || 0)), verificato: t("agg.verificato"), attesaGioco: t("agg.attesaGioco"), installo: t("agg.installo") };
+  const testo = testi[d.passo] || "";
+  $("#aggStato").textContent = testo;
+  $("#aggBarra").style.width = (d.passo === "download" ? (d.percentuale || 0) : 100) + "%";
+  $("#testoAggiornamento").textContent = testo;
+  if (d.passo === "attesaGioco") { $("#aggDopo").disabled = true; notifica(testo, "info", 10000); }
 }
 
 // ---------------------------------------------------------------------------
@@ -76,6 +123,7 @@ function vaiA(pagina) {
   if (pagina === "versioni") caricaVersioni();
   if (pagina === "mod") caricaMod();
   if (pagina === "account") mostraAccount();
+  if (pagina === "developer") caricaDeveloper();
   if (pagina !== "skin" && S.viewerSkin) { S.viewerSkin.dispose(); S.viewerSkin = null; }
 }
 
@@ -269,7 +317,7 @@ function mostraErrore(motivo) {
 const ORDINE_PASSI = ["prepara", "download", "java", "avvio"];
 function mostraAvanzamento(d) {
   if (d.scopo !== "gioco" && d.scopo !== "ripara") {
-    if (d.scopo === "aggiornamento") $("#testoAggiornamento").textContent = t("agg.scarico", Math.round(d.percentuale));
+    if (d.scopo === "aggiornamento") avanzamentoAggiornamento(d);
     return;
   }
   $("#avanzamento").classList.remove("nascosto");
@@ -747,9 +795,10 @@ function preparaImpostazioni() {
     const b = $("#controllaAggiornamenti"); b.disabled = true;
     try {
       const r = await prova("aggiornamenti.controlla");
-      const testo = r && r.disponibile ? t("agg.disponibile", r.versione) : t("agg.nessuno");
-      $("#descrAggiornamenti").textContent = testo;
-      notifica(testo, r && r.disponibile ? "successo" : "info");
+      let testo = r && r.disponibile ? t("agg.disponibile", r.versione) : (r && r.bloccato ? t("agg.bloccato") : t("agg.nessuno"));
+      if (r && r.dallaCache) testo += " " + t("agg.cache");
+      $("#descrAggiornamenti").textContent = t("agg.attuale", S.versioneApp) + " · " + testo;
+      if (r && r.disponibile) apriAggiornamento(r); else notifica(testo, "info");
     } catch { } finally { b.disabled = false; }
   };
   $("#segnala").onclick = async () => {
@@ -846,12 +895,14 @@ async function avvia() {
   ponte.su("aggiornamento", (d) => {
     $("#testoAggiornamento").textContent = t("agg.disponibile", d.versione);
     $("#bannerAggiornamento").classList.add("visibile");
-    $("#descrAggiornamenti").textContent = t("agg.disponibile", d.versione);
+    $("#descrAggiornamenti").textContent = t("agg.attuale", S.versioneApp) + " · " + t("agg.disponibile", d.versione);
+    // L'avviso si apre da solo (una volta per versione in questa sessione); poi resta il banner in alto.
+    if (S.avvisoMostrato !== d.versione) { S.avvisoMostrato = d.versione; apriAggiornamento(d); }
   });
-  $("#pulsanteAggiorna").onclick = async () => {
-    $("#pulsanteAggiorna").disabled = true;
-    try { await prova("aggiornamenti.installa"); } catch { $("#pulsanteAggiorna").disabled = false; }
-  };
+  $("#pulsanteAggiorna").onclick = () => { if (S.aggiornamento) apriAggiornamento(S.aggiornamento); };
+  $("#aggInstalla").onclick = installaAggiornamento;
+  $("#aggDopo").onclick = () => $("#modaleAggiornamento").classList.remove("aperto");
+  ponte.su("developer", (d) => mostraDeveloper(d));
 
   ridisegnaTutto();
   vaiA(stato.pagina || "home");

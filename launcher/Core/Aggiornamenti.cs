@@ -6,29 +6,128 @@ using System.Text.Json.Nodes;
 
 namespace VoltixClient.Core;
 
-/// <summary>Una nuova versione trovata su GitHub.</summary>
-public sealed record InfoAggiornamento(Version Versione, string UrlSetup, string NomeSetup, string UrlSomme);
+/// <summary>Una versione del launcher pubblicata su GitHub (con setup e impronte SHA-256).</summary>
+public sealed record InfoAggiornamento(Version Versione, string UrlSetup, string NomeSetup, string UrlSomme,
+    string Data = "", string Note = "");
 
 /// <summary>
-/// Controlla se su GitHub c'è un launcher più nuovo, lo scarica, controlla che non sia
-/// rovinato o modificato (SHA-256) e avvia l'installazione.
+/// Le versioni del launcher pubblicate su GitHub (cossazechegheze/VoltixClient).
+/// - Non aggiorna MAI da solo: dice solo se c'è una versione nuova, poi decide l'utente.
+/// - Ricorda l'ultima risposta di GitHub (cache) così funziona anche senza Internet
+///   o se GitHub dice "troppe richieste" (limite di 60 all'ora senza account).
+/// - Prima di installare controlla l'impronta SHA-256 pubblicata: se è diversa non installa niente.
 /// </summary>
-public sealed class Aggiornamenti(HttpClient http, Registro? log = null)
+public sealed class Aggiornamenti(HttpClient http, Registro? log = null, string? fileCache = null)
 {
-    /// <summary>Restituisce l'aggiornamento se c'è, altrimenti null (anche se GitHub non risponde).</summary>
-    public async Task<InfoAggiornamento?> CercaAsync(CancellationToken ct)
+    /// <summary>Le versioni prima di questa (Prism, 1.x) non si possono più installare dal launcher.</summary>
+    public static readonly Version PrimaVersioneLauncher = new(2, 0, 0);
+
+    /// <summary>true se l'ultimo elenco viene dalla cache (GitHub non ha risposto).</summary>
+    public bool DallaCache { get; private set; }
+
+    /// <summary>
+    /// Tutte le versioni pubblicate dalla 2.0.0 in poi, dalla più nuova. Se GitHub non risponde
+    /// usa la cache; se non c'è nemmeno quella restituisce un elenco vuoto (mai un errore).
+    /// </summary>
+    public async Task<List<InfoAggiornamento>> ElencoAsync(CancellationToken ct)
     {
-        if (Costanti.RepositoryGitHub.Contains("PROPRIETARIO")) return null; // repository non ancora impostato
-        using var r = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Costanti.RepositoryGitHub}/releases/latest");
-        r.Headers.UserAgent.Add(new ProductInfoHeaderValue(Costanti.UserAgent, Costanti.VersioneTesto));
-        r.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        using var risposta = await http.SendAsync(r, ct);
-        if (risposta.StatusCode == HttpStatusCode.NotFound) return null; // nessuna versione pubblicata (o repo non ancora creato)
-        if (!risposta.IsSuccessStatusCode) { log?.Avviso($"GitHub: {(int)risposta.StatusCode}"); return null; }
-        return Leggi(await risposta.Content.ReadAsStringAsync(ct), Costanti.VersioneLauncher);
+        var json = await ScaricaElencoAsync(ct);
+        return json == null ? [] : LeggiElenco(json);
     }
 
-    /// <summary>Legge la risposta di GitHub e dice se la versione è più nuova di quella attuale.</summary>
+    /// <summary>La versione più nuova di quella installata, o null.</summary>
+    public async Task<InfoAggiornamento?> CercaAsync(CancellationToken ct)
+    {
+        var elenco = await ElencoAsync(ct);
+        return PiuNuova(elenco, Costanti.VersioneLauncher);
+    }
+
+    public static InfoAggiornamento? PiuNuova(IEnumerable<InfoAggiornamento> elenco, Version attuale) =>
+        elenco.Where(v => v.Versione > attuale).OrderByDescending(v => v.Versione).FirstOrDefault();
+
+    private async Task<string?> ScaricaElencoAsync(CancellationToken ct)
+    {
+        var (cacheJson, etag) = LeggiCache();
+        try
+        {
+            using var r = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{Costanti.RepositoryGitHub}/releases?per_page=50");
+            r.Headers.UserAgent.Add(new ProductInfoHeaderValue(Costanti.UserAgent, Costanti.VersioneTesto));
+            r.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            // Con l'ETag GitHub risponde "304 non cambiato", che non conta nel limite di richieste.
+            if (cacheJson != null && etag != null) r.Headers.TryAddWithoutValidation("If-None-Match", etag);
+            using var tempo = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            tempo.CancelAfter(TimeSpan.FromSeconds(20));
+            using var risposta = await http.SendAsync(r, tempo.Token);
+            if (risposta.StatusCode == HttpStatusCode.NotModified && cacheJson != null)
+            {
+                DallaCache = false;
+                return cacheJson;
+            }
+            if (!risposta.IsSuccessStatusCode)
+            {
+                // 403/429 = troppe richieste, 5xx = GitHub ha problemi: usiamo la cache.
+                log?.Avviso($"GitHub: {(int)risposta.StatusCode}, uso l'ultimo elenco salvato.");
+                DallaCache = true;
+                return cacheJson;
+            }
+            var testo = await risposta.Content.ReadAsStringAsync(tempo.Token);
+            JsonNode.Parse(testo); // se non è JSON valido salta al catch e usiamo la cache
+            ScriviCache(testo, risposta.Headers.ETag?.ToString());
+            DallaCache = false;
+            return testo;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            log?.Avviso($"Controllo aggiornamenti senza risposta ({ex.GetType().Name}), uso l'ultimo elenco salvato.");
+            DallaCache = true;
+            return cacheJson;
+        }
+    }
+
+    private (string? json, string? etag) LeggiCache()
+    {
+        try
+        {
+            if (fileCache == null || !File.Exists(fileCache)) return (null, null);
+            var j = JsonNode.Parse(File.ReadAllText(fileCache));
+            return (j?["risposta"]?.GetValue<string>(), j?["etag"]?.GetValue<string>());
+        }
+        catch { return (null, null); }
+    }
+
+    private void ScriviCache(string json, string? etag)
+    {
+        try
+        {
+            if (fileCache == null) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(fileCache)!);
+            var tmp = fileCache + ".tmp";
+            File.WriteAllText(tmp, new JsonObject { ["etag"] = etag, ["risposta"] = json, ["salvato"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds() }.ToJsonString());
+            File.Move(tmp, fileCache, true);
+        }
+        catch (Exception ex) { log?.Avviso($"Cache aggiornamenti: {ex.GetType().Name}"); }
+    }
+
+    /// <summary>Legge l'elenco delle release di GitHub (solo quelle complete, dalla 2.0.0 in poi).</summary>
+    public static List<InfoAggiornamento> LeggiElenco(string jsonGitHub)
+    {
+        var lista = new List<InfoAggiornamento>();
+        JsonNode? radice;
+        try { radice = JsonNode.Parse(jsonGitHub); } catch { return lista; }
+        IEnumerable<JsonNode?> voci = radice is JsonArray a ? a : [radice];
+        foreach (var r in voci)
+        {
+            if (r is not JsonObject) continue;
+            if (r["draft"]?.GetValue<bool>() == true || r["prerelease"]?.GetValue<bool>() == true) continue;
+            var info = Leggi(r.ToJsonString(), new Version(0, 0, 0));
+            if (info == null || info.Versione < PrimaVersioneLauncher) continue;
+            lista.Add(info);
+        }
+        return lista.GroupBy(v => v.Versione).Select(g => g.First()).OrderByDescending(v => v.Versione).ToList();
+    }
+
+    /// <summary>Legge UNA release di GitHub e dice se la versione è più nuova di quella attuale.</summary>
     public static InfoAggiornamento? Leggi(string jsonGitHub, Version attuale)
     {
         var j = JsonNode.Parse(jsonGitHub);
@@ -43,11 +142,16 @@ public sealed class Aggiornamenti(HttpClient http, Registro? log = null)
             var nome = a?["name"]?.GetValue<string>();
             var url = a?["browser_download_url"]?.GetValue<string>();
             if (nome == null || url == null) continue;
+            if (!url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) continue; // solo da GitHub
             if (nome.Equals(nomeSetup, StringComparison.OrdinalIgnoreCase)) urlSetup = url;
             if (nome.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)) urlSomme = url;
         }
         if (urlSetup == null || urlSomme == null) return null; // pubblicazione incompleta: meglio non aggiornare
-        return new InfoAggiornamento(nuova, urlSetup, nomeSetup, urlSomme);
+        var data = "";
+        try { data = DateTimeOffset.Parse(j?["published_at"]?.GetValue<string>() ?? "").ToString("yyyy-MM-dd"); } catch { }
+        var note = j?["body"]?.GetValue<string>() ?? "";
+        if (note.Length > 4000) note = note[..4000] + "…";
+        return new InfoAggiornamento(nuova, urlSetup, nomeSetup, urlSomme, data, note);
     }
 
     /// <summary>"v2.0.1" → 2.0.1 (restituisce null se il testo non è una versione).</summary>
@@ -77,11 +181,18 @@ public sealed class Aggiornamenti(HttpClient http, Registro? log = null)
         return null;
     }
 
+    /// <summary>Calcola l'impronta SHA-256 (esadecimale minuscolo) di un file.</summary>
+    public static async Task<string> ImprontaFileAsync(string file, CancellationToken ct)
+    {
+        await using var fs = File.OpenRead(file);
+        return Convert.ToHexString(await SHA256.HashDataAsync(fs, ct)).ToLowerInvariant();
+    }
+
     /// <summary>
-    /// Scarica il setup in %TEMP%, controlla l'impronta SHA-256 e lo avvia con /silenzioso /avvia.
-    /// Se l'impronta non torna NON avvia niente e lancia un errore in italiano.
+    /// Scarica il setup in %TEMP% e controlla l'impronta SHA-256. Restituisce il percorso del file
+    /// verificato. Se l'impronta non torna cancella il file e lancia un errore in italiano.
     /// </summary>
-    public async Task ScaricaEAvviaAsync(InfoAggiornamento info, IProgress<double>? progresso, CancellationToken ct)
+    public async Task<string> ScaricaEVerificaAsync(InfoAggiornamento info, IProgress<double>? progresso, CancellationToken ct)
     {
         var cartella = Path.Combine(Path.GetTempPath(), "VoltixClient-aggiornamento");
         Directory.CreateDirectory(cartella);
@@ -108,17 +219,23 @@ public sealed class Aggiornamenti(HttpClient http, Registro? log = null)
             }
         }
 
-        string calcolata;
-        await using (var fs = File.OpenRead(file))
-            calcolata = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct)).ToLowerInvariant();
-
+        var calcolata = await ImprontaFileAsync(file, ct);
         if (calcolata != attesa)
         {
             try { File.Delete(file); } catch { }
-            throw new InvalidDataException("Il file scaricato non è quello giusto (impronta SHA-256 diversa): aggiornamento annullato per sicurezza.");
+            throw new InvalidDataException("Il file scaricato non è quello giusto (impronta SHA-256 diversa): non lo installo, per sicurezza. Riprova più tardi.");
         }
+        log?.Info($"Setup {info.Versione} scaricato e verificato (SHA-256 ok).");
+        return file;
+    }
 
-        log?.Info($"Aggiornamento {info.Versione} verificato, avvio l'installazione.");
-        Process.Start(new ProcessStartInfo(file, "/silenzioso /avvia") { UseShellExecute = true });
+    /// <summary>
+    /// Avvia il setup verificato: installa senza finestre e poi riapre il launcher.
+    /// Account, impostazioni, mondi e screenshot restano (sono in %APPDATA%\.voltixclient).
+    /// </summary>
+    public void AvviaInstallazione(string fileSetup)
+    {
+        log?.Info("Avvio l'installazione dell'aggiornamento.");
+        Process.Start(new ProcessStartInfo(fileSetup, "/silenzioso /avvia") { UseShellExecute = true });
     }
 }

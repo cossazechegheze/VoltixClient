@@ -42,6 +42,8 @@
       <button class="voce-menu" data-pagina="mod"><i data-icona="mod"></i><span data-i18n="menu.mod">Mod</span></button>
       <button class="voce-menu" data-pagina="impostazioni"><i data-icona="impostazioni"></i><span data-i18n="menu.impostazioni">Impostazioni</span></button>
       <button class="voce-menu" data-pagina="account"><i data-icona="account"></i><span data-i18n="menu.account">Account</span></button>
+      <!-- Compare SOLO se il server Voltix conferma che l'account è un developer -->
+      <button class="voce-menu nascosto" data-pagina="developer" id="voceDeveloper"><i data-icona="codice"></i><span data-i18n="menu.developer">Developer</span></button>
     </div>
     <div class="spazio"></div>
     <div class="scheda-giocatore" id="schedaGiocatore" data-vai="account">
@@ -52,7 +54,7 @@
       </div>
       <span class="pallino" id="pallinoLaterale"></span>
     </div>
-    <div class="versione-app" id="versioneApp">V2.0.0 · WINDOWS</div>
+    <div class="versione-app" id="versioneApp">V2.0.1 · WINDOWS</div>
   </nav>
 
   <!-- ============ CONTENUTO ============ -->
@@ -288,6 +290,22 @@
       </div>
       <div class="vetro scheda"><div class="elenco" id="elencoAccount"></div></div>
     </section>
+
+    <!-- ---------------- DEVELOPER (solo per i developer confermati dal server) ---------------- -->
+    <section class="pagina" id="pagina-developer">
+      <div class="intestazione">
+        <div><h1 data-i18n="dev.titolo">Developer</h1><p id="devSottotitolo"></p></div>
+      </div>
+      <div class="segmentato schede-dev" id="schedeDev">
+        <button data-scheda="sviluppatori" class="attivo" data-i18n="dev.sDeveloper">Developer</button>
+        <button data-scheda="versioni" data-i18n="dev.sVersioni">Versioni</button>
+        <button data-scheda="server" data-i18n="dev.sServer">Server Voltix</button>
+        <button data-scheda="notizie" data-i18n="dev.sNotizie">Notizie</button>
+        <button data-scheda="regole" data-i18n="dev.sRegole">Regole server</button>
+        <button data-scheda="diagnostica" data-i18n="dev.sDiagnostica">Diagnostica</button>
+      </div>
+      <div id="contenutoDev"></div>
+    </section>
   </main>
 </div>
 
@@ -303,11 +321,42 @@
   </div>
 </div>
 
+<!-- Errore di accesso: messaggio + codice + "Copia dettagli" -->
+<div class="sfondo-modale" id="modaleErrore">
+  <div class="vetro modale">
+    <h3 data-i18n="err.titolo">Accesso non riuscito</h3>
+    <p id="erroreTesto"></p>
+    <div class="codice-errore"><span class="etichetta" data-i18n="err.codice">Codice errore</span><span class="mono" id="erroreCodice"></span></div>
+    <div class="riga">
+      <button class="pulsante" id="erroreCopia"><i data-icona="copia"></i><span data-i18n="err.copia">Copia dettagli</span></button>
+      <button class="pulsante primario" id="erroreChiudi" data-i18n="chiudi">Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<!-- Nuova versione del launcher -->
+<div class="sfondo-modale" id="modaleAggiornamento">
+  <div class="vetro modale larga">
+    <h3 id="aggTitolo"></h3>
+    <div class="muto piccolo-testo" id="aggData"></div>
+    <div class="note-versione" id="aggNote"></div>
+    <div class="avanzamento-agg nascosto" id="aggAvanzamento">
+      <div class="barra-agg"><div id="aggBarra"></div></div>
+      <div class="muto piccolo-testo" id="aggStato"></div>
+    </div>
+    <div class="riga">
+      <button class="pulsante" id="aggDopo" data-i18n="agg.dopo">Più tardi</button>
+      <button class="pulsante primario" id="aggInstalla"><i data-icona="carica"></i><span data-i18n="agg.installa">Scarica e installa</span></button>
+    </div>
+  </div>
+</div>
+
 <script src="js/icone.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/ponte.js"></script>
 <script src="lib/skinview3d/skinview3d.bundle.js"></script>
 <script src="js/teste.js"></script>
 <script src="js/app.js"></script>
+<script src="js/developer.js"></script>
 </body>
 </html>

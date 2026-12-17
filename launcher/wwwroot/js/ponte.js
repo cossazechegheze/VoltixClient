@@ -21,7 +21,7 @@ const ponte = (() => {
         const p = inAttesa.get(m.id);
         inAttesa.delete(m.id);
         if (m.ok) p.risolvi(m.risultato);
-        else { const err = new Error(m.errore || "Errore"); err.codice = m.codice; p.rifiuta(err); }
+        else { const err = new Error(m.errore || "Errore"); err.codice = m.codice; err.extra = m.extra || null; p.rifiuta(err); }
       } else if (m.tipo === "evento") {
         emetti(m.nome, m.dati);
       }
@@ -113,7 +113,7 @@ const finto = (() => {
       case "inizio":
         setTimeout(() => emetti("presenza", { richieste: 1 }), 800);
         return {
-          versione: "2.0.0", pagina: new URLSearchParams(location.search).get("pagina") || "home",
+          versione: "2.0.1", pagina: new URLSearchParams(location.search).get("pagina") || "home",
           regioneNonClient: true, massimizzata: false, ramTotaleMb: 16384, memoriaConsigliataMb: 4096,
           impostazioni: stato.impostazioni, versioni: stato.versioni, account: elencoAccount(), inGioco: false,
         };
@@ -121,7 +121,12 @@ const finto = (() => {
       case "account.elenco": return elencoAccount();
       case "account.usa": stato.account.forEach((a) => (a.attivo = a.id === dati.id)); return elencoAccount();
       case "account.esci": stato.account = stato.account.filter((a) => a.id !== dati.id); return elencoAccount();
-      case "account.aggiungi": await attesa(1200); throw new Error("VoltixClient è in attesa di approvazione da Mojang: riprova tra qualche giorno");
+      case "account.aggiungi": {
+        await attesa(500);
+        const e = new Error("Accesso non riuscito. Riprova tra poco.");
+        e.codice = "accesso"; e.extra = { codiceErrore: "XboxAuthException 8015dc99 HTTP 401", dettagli: "VoltixClient 2.0.1 (anteprima)\n[0] XboxAuthNet.XboxLive.XboxAuthException" };
+        throw e;
+      }
       case "versioni.elenco": return stato.versioni;
       case "versioni.ripara":
         for (let p = 0; p <= 100; p += 10) { emetti("progresso", { scopo: "ripara", passo: "download", percentuale: p, file: "file-" + p + ".jar" }); await attesa(120); }
@@ -146,7 +151,15 @@ const finto = (() => {
       case "amici.cerca": return { risultati: [{ uuid: "5".repeat(32), nome: (dati.nome || "") + "Craft" }] };
       case "cosmetici.stato": return { disponibili: [{ id: "logo", nome: "Logo Voltix sul nome" }, { id: "mantello", nome: "Mantello Voltix" }], scelti: stato.cosmetici };
       case "cosmetici.imposta": Object.assign(stato.cosmetici, dati); return { ok: true, scelti: stato.cosmetici };
-      case "aggiornamenti.controlla": return { disponibile: false, attuale: "2.0.0" };
+      case "aggiornamenti.controlla": return { disponibile: true, attuale: "2.0.1", versione: "2.0.2", data: "2026-12-20", note: "## Novità\n- Esempio di note di rilascio.\n- Seconda riga." };
+      case "dev.stato": return { attivo: true, email: "developer@esempio.it" };
+      case "dev.sviluppatori": return { sviluppatori: [{ email: "developer@esempio.it", aggiuntoDa: "sistema", aggiuntoIl: Date.now() - 86400000, io: true }], totale: 1, ultimo: true };
+      case "dev.registro": return { voci: [{ azione: "creato", email: "developer@esempio.it", da: "sistema", quando: Date.now() - 86400000 }] };
+      case "dev.statistiche": return { utentiRegistrati: 12, onlineAdesso: 3, versioniLauncher: [{ versione: "2.0.1", utenti: 8 }, { versione: "2.0.0", utenti: 4 }], server: { versione: "2.0.1", database: "ok" }, tempoRispostaMs: 84 };
+      case "dev.notizie": return { notizie: [{ id: 1, titolo: "Benvenuto in VoltixClient!", testo: "Prova notizia.", data: Date.now(), link: null, immagine: null }] };
+      case "dev.regole": return { regole: { versione: 1, server: [{ nome: "Hypixel", domini: ["hypixel.net"], bloccate: ["freelook"], motivo: "Hypixel Allowed Modifications" }] }, origine: "predefinite", aggiornatoIl: null, aggiornatoDa: null };
+      case "dev.versioni": return { installata: "2.0.1", restaSu: false, dallaCache: false, versioni: [{ versione: "2.0.1", data: "2026-12-17", note: "Note 2.0.1", installata: true, precedente: false }, { versione: "2.0.0", data: "2026-12-15", note: "Note 2.0.0", installata: false, precedente: true }] };
+      case "dev.diagnostica": return { log: "2026-12-17 10:00:00 [INFO] Avvio launcher 2.0.1", ultimoErroreAccesso: null, versione: "2.0.1", windows: "Windows 11" };
       case "segnala": return { file: "C:\\Users\\<utente>\\Desktop\\VoltixClient-segnalazione.zip", nome: "VoltixClient-segnalazione.zip" };
       default: return true;
     }

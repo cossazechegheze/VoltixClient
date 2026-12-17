@@ -17,7 +17,7 @@ namespace VoltixClient.App;
 ///
 /// REGOLA: verso l'interfaccia non mandiamo MAI token.
 /// </summary>
-public sealed class Ponte
+public sealed partial class Ponte
 {
     private readonly FinestraPrincipale _finestra;
     private readonly CoreWebView2 _web;
@@ -75,7 +75,7 @@ public sealed class Ponte
         _voltix = new ServerVoltix(_http, _mojang, _percorsi.FileVoltix, _log);
         _voltix.Spento = !_imp.FunzioniOnline;
         _account = new GestoreAccount(_percorsi, _http, _log);
-        _aggiornamenti = new Aggiornamenti(_http, _log);
+        _aggiornamenti = new Aggiornamenti(_http, _log, Path.Combine(_cartellaLauncher, "cache-aggiornamenti.json"));
         _lanciatore = new Lanciatore(_percorsi, _http, _log);
 
         RegistraAzioni();
@@ -110,6 +110,7 @@ public sealed class Ponte
             risposta["errore"] = MessaggioErrore(ex);
             if (ex is ErroreVoltix ev) risposta["codice"] = ev.Codice;
             if (ex is ErroreUtente eu && eu.Codice != null) risposta["codice"] = eu.Codice;
+            if (ex is ErroreUtente { Extra: not null } eux) risposta["extra"] = eux.Extra.DeepClone();
             if (ex is not ErroreUtente) _log.Errore($"Azione {azione} non riuscita", ex);
         }
         Manda(risposta);
@@ -131,12 +132,15 @@ public sealed class Ponte
     {
         _chiusura.Cancel();
         _timerPresenza?.Stop();
+        _timerAggiornamenti?.Stop();
     }
 
     /// <summary>Errore "previsto" con un messaggio già pronto per l'utente.</summary>
-    private sealed class ErroreUtente(string messaggio, string? codice = null) : Exception(messaggio)
+    private sealed class ErroreUtente(string messaggio, string? codice = null, JsonObject? extra = null) : Exception(messaggio)
     {
         public string? Codice { get; } = codice;
+        /// <summary>Dati in più per l'interfaccia (es. codice errore e dettagli da copiare).</summary>
+        public JsonObject? Extra { get; } = extra;
     }
 
     private static string MessaggioErrore(Exception ex) => ex switch
@@ -188,8 +192,6 @@ public sealed class Ponte
         _azioni["impostazioni.cambiaCartella"] = _ => Task.FromResult(CambiaCartella());
         _azioni["impostazioni.apriCartella"] = _ => Fatto(() => Collegamenti.ApriCartella(_percorsi.Dati));
         _azioni["segnala"] = _ => SegnalaAsync();
-        _azioni["aggiornamenti.controlla"] = _ => ControllaAggiornamentiAsync(true);
-        _azioni["aggiornamenti.installa"] = _ => InstallaAggiornamentoAsync();
 
         // --- account ---
         _azioni["account.elenco"] = _ => Task.FromResult<JsonNode?>(ElencoAccount());
@@ -204,6 +206,7 @@ public sealed class Ponte
         _azioni["versioni.elenco"] = _ => Task.FromResult<JsonNode?>(ElencoVersioni());
         _azioni["versioni.ripara"] = d => RiparaAsync(Testo(d, "versione"));
         _azioni["mod.elenco"] = _ => Task.FromResult<JsonNode?>(ElencoMod());
+        RegistraAzioniDeveloper();
         _azioni["mod.imposta"] = d => Fatto(() => Moduli().Imposta(Testo(d, "id"), d?["attivo"]?.GetValue<bool>() ?? false));
 
         // --- notizie, skin ---
@@ -258,7 +261,7 @@ public sealed class Ponte
         };
         // Lavori in sottofondo: accesso automatico all'ultimo account e controllo aggiornamenti.
         _ = AccessoAutomaticoAsync();
-        _ = ControllaAggiornamentiAsync(false);
+        AvviaControlloAggiornamenti();
         return stato;
     }
 
@@ -409,11 +412,14 @@ public sealed class Ponte
             _attivo = await _account.UsaInSilenzioAsync(_imp.AccountAttivo, Ct);
             MandaEvento("account", ElencoAccount());
             _ = AggiornaSkinInCacheAsync();
+            _ = ControllaDeveloperAsync();
             await CollegaVoltixAsync();
         }
         catch (Exception ex)
         {
-            _log.Avviso($"Accesso automatico non riuscito: {ex.GetType().Name}");
+            var diagnosi = DiagnosiAccesso.Crea(ex, _log.NomiDaNascondere);
+            _log.Avviso($"Accesso automatico non riuscito: {diagnosi.Codice}\n{diagnosi.Dettagli}");
+            _ = ControllaDeveloperAsync();
             MandaEvento("account", ElencoAccount());
             MandaEvento("avviso", new JsonObject { ["testo"] = ErroriAccesso.Messaggio(ex) == ErroriAccesso.Generico ? ErroriAccesso.Scaduto : ErroriAccesso.Messaggio(ex) });
         }
@@ -428,14 +434,23 @@ public sealed class Ponte
         }
         catch (Exception ex)
         {
-            _log.Avviso($"Aggiunta account non riuscita: {ex.GetType().Name}");
-            throw new ErroreUtente(ErroriAccesso.Messaggio(ex));
+            // Anche se Xbox o Minecraft hanno dato errore, il login Microsoft può essere riuscito:
+            // ci ricordiamo l'account Microsoft così la verifica developer funziona lo stesso.
+            if (_account.UltimoAccountMicrosoft != null)
+            {
+                _imp.UltimoAccountMicrosoft = _account.UltimoAccountMicrosoft;
+                _imp.Salva(FileImpostazioni);
+                _ = ControllaDeveloperAsync();
+            }
+            throw ErroreAccesso(ex, "Aggiunta account");
         }
+        if (_account.UltimoAccountMicrosoft != null) _imp.UltimoAccountMicrosoft = _account.UltimoAccountMicrosoft;
         _imp.AccountAttivo = _attivo.Info.Id;
         _imp.Salva(FileImpostazioni);
         _finestra.MostraDavanti(); // dopo il browser torniamo davanti
         _ = AggiornaSkinInCacheAsync();
         _ = CollegaVoltixAsync();
+        _ = ControllaDeveloperAsync();
         return ElencoAccount();
     }
 
@@ -445,14 +460,14 @@ public sealed class Ponte
         try { _attivo = await _account.UsaAsync(id, Ct); }
         catch (Exception ex)
         {
-            _log.Avviso($"Cambio account non riuscito: {ex.GetType().Name}");
-            throw new ErroreUtente(ErroriAccesso.Messaggio(ex));
+            throw ErroreAccesso(ex, "Cambio account");
         }
         _imp.AccountAttivo = id;
         _imp.Salva(FileImpostazioni);
         _voltix.Esci();
         _ = AggiornaSkinInCacheAsync();
         _ = CollegaVoltixAsync();
+        _ = ControllaDeveloperAsync();
         return ElencoAccount();
     }
 
@@ -532,7 +547,7 @@ public sealed class Ponte
         if (!_voltix.Collegato) return;
         try
         {
-            var r = await _voltix.PostAsync("/v1/presenza", new JsonObject(), Ct);
+            var r = await _voltix.PostAsync("/v1/presenza", new JsonObject { ["versioneLauncher"] = Costanti.VersioneTesto }, Ct);
             MandaEvento("presenza", new JsonObject { ["richieste"] = r?["richiesteInArrivo"]?.GetValue<int>() ?? 0 });
         }
         catch (Exception ex) { _log.Avviso($"Presenza: {ex.GetType().Name}"); }
@@ -587,6 +602,7 @@ public sealed class Ponte
     private async Task<JsonNode?> AvviaGiocoAsync(string idVersione)
     {
         if (_gioco is { HasExited: false }) throw new ErroreUtente("Il gioco è già aperto.");
+        if (_installazioneInCorso) throw new ErroreUtente("Sto aggiornando il launcher: aspetta che finisca.");
         if (_preparazioneInCorso) throw new ErroreUtente("Sto già preparando il gioco, aspetta un attimo.");
         var voce = Voce(idVersione);
         RichiediAccount();
@@ -595,7 +611,7 @@ public sealed class Ponte
         {
             // Rinnoviamo i token (se sono scaduti potrebbe riaprirsi il browser).
             try { _attivo = await _account.UsaAsync(_attivo!.Info.Id, Ct); }
-            catch (Exception ex) { throw new ErroreUtente(ErroriAccesso.Messaggio(ex)); }
+            catch (Exception ex) { throw ErroreAccesso(ex, "Rinnovo accesso prima del gioco"); }
 
             var opzioni = new OpzioniGioco
             {
@@ -709,13 +725,16 @@ public sealed class Ponte
     // ==================================================================
     private async Task<JsonNode?> NotizieAsync()
     {
-        List<Notizia> notizie;
-        try { notizie = await _mojang.NotizieAsync(Ct); }
-        catch (Exception ex)
-        {
-            _log.Avviso($"Notizie Mojang non disponibili: {ex.GetType().Name}");
-            notizie = await _voltix.NotizieAsync(Ct);
-        }
+        // Prima le notizie di VoltixClient (scritte dai developer), poi quelle di Minecraft: 3 in tutto.
+        var voltix = new List<Notizia>();
+        var mojang = new List<Notizia>();
+        var compitoVoltix = _voltix.Spento ? Task.FromResult(voltix) : _voltix.NotizieAsync(Ct);
+        try { mojang = await _mojang.NotizieAsync(Ct); }
+        catch (Exception ex) { _log.Avviso($"Notizie Mojang non disponibili: {ex.GetType().Name}"); }
+        try { voltix = await compitoVoltix; }
+        catch (Exception ex) { _log.Avviso($"Notizie Voltix non disponibili: {ex.GetType().Name}"); }
+        var notizie = voltix.Take(2).Concat(mojang).Take(3).ToList();
+        if (notizie.Count == 0) throw new ErroreUtente("Notizie non disponibili.");
         var arr = new JsonArray();
         foreach (var n in notizie)
             arr.Add(new JsonObject
@@ -787,36 +806,4 @@ public sealed class Ponte
         return new JsonObject { ["file"] = zip, ["nome"] = Path.GetFileName(zip) };
     }
 
-    private async Task<JsonNode?> ControllaAggiornamentiAsync(bool chiestoDallUtente)
-    {
-        try
-        {
-            _aggiornamento = await _aggiornamenti.CercaAsync(Ct);
-        }
-        catch (Exception ex)
-        {
-            _log.Avviso($"Controllo aggiornamenti non riuscito: {ex.GetType().Name}");
-            if (chiestoDallUtente) throw new ErroreUtente("Non riesco a controllare gli aggiornamenti adesso. Riprova più tardi.");
-            return null;
-        }
-        var risultato = new JsonObject
-        {
-            ["disponibile"] = _aggiornamento != null,
-            ["versione"] = _aggiornamento?.Versione.ToString(3),
-            ["attuale"] = Costanti.VersioneTesto,
-        };
-        if (_aggiornamento != null) MandaEvento("aggiornamento", risultato.DeepClone());
-        return risultato;
-    }
-
-    private async Task<JsonNode?> InstallaAggiornamentoAsync()
-    {
-        if (_aggiornamento == null) throw new ErroreUtente("Non ci sono aggiornamenti da installare.");
-        if (_gioco is { HasExited: false }) throw new ErroreUtente("Chiudi il gioco prima di aggiornare il launcher.");
-        var p = new Progress<double>(x => MandaEvento("progresso", new JsonObject { ["scopo"] = "aggiornamento", ["passo"] = "download", ["percentuale"] = Math.Round(x, 1) }));
-        await _aggiornamenti.ScaricaEAvviaAsync(_aggiornamento, p, Ct);
-        // Il setup è partito: chiudiamo il launcher così può sostituire i file.
-        _finestra.BeginInvoke(() => Application.Exit());
-        return true;
-    }
 }

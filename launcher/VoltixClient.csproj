@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>VoltixClient</AssemblyName>
     <RootNamespace>VoltixClient</RootNamespace>
-    <Version>2.0.0</Version>
-    <FileVersion>2.0.0.0</FileVersion>
+    <Version>2.0.1</Version>
+    <FileVersion>2.0.1.0</FileVersion>
     <Product>VoltixClient</Product>
     <Company>VoltixClient</Company>
     <Description>Launcher di VoltixClient</Description>

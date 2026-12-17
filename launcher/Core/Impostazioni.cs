@@ -43,6 +43,18 @@ public sealed class Impostazioni
     /// </summary>
     public bool FunzioniOnline { get; set; } = true;
 
+    /// <summary>
+    /// "Resta su questa versione" (solo dalla pagina Developer): dopo un ritorno a una versione
+    /// precedente il launcher non propone aggiornamenti finché non viene tolto.
+    /// </summary>
+    public bool RestaSuVersione { get; set; }
+
+    /// <summary>
+    /// Identificativo opaco (non è l'email) dell'ultimo account Microsoft entrato col browser:
+    /// serve per riconoscere i developer anche quando Xbox o Minecraft danno errore.
+    /// </summary>
+    public string? UltimoAccountMicrosoft { get; set; }
+
     private static readonly JsonSerializerOptions Opzioni = new()
     {
         WriteIndented = true,

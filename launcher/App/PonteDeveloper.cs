@@ -1,0 +1,395 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using VoltixClient.Core;
+using VoltixClient.Core.Accesso;
+
+namespace VoltixClient.App;
+
+/// <summary>
+/// Seconda parte del Ponte (novità della 2.0.1):
+///  - diagnosi degli errori di accesso (codice errore + "Copia dettagli");
+///  - aggiornamenti: avviso con note, "Scarica e installa", controllo ogni 6 ore;
+///  - pagina Developer (visibile solo se il SERVER conferma che l'account è un developer).
+/// </summary>
+public sealed partial class Ponte
+{
+    private System.Windows.Forms.Timer? _timerAggiornamenti;
+    private bool _installazioneInCorso;
+    private Diagnosi? _ultimaDiagnosi;
+
+    // Developer: chi è stato confermato dal server (solo in memoria).
+    private bool _developer;
+    private string? _emailDeveloper;
+    private string? _accountDeveloper;
+
+    private void RegistraAzioniDeveloper()
+    {
+        _azioni["appunti.copia"] = d => Fatto(() => CopiaNegliAppunti(Testo(d, "testo")));
+        _azioni["accesso.diagnosi"] = _ => Task.FromResult<JsonNode?>(_ultimaDiagnosi == null ? null
+            : new JsonObject { ["codice"] = _ultimaDiagnosi.Codice, ["dettagli"] = _ultimaDiagnosi.Dettagli });
+
+        // --- aggiornamenti ---
+        _azioni["aggiornamenti.controlla"] = _ => ControllaAggiornamentiAsync(true);
+        _azioni["aggiornamenti.installa"] = _ => InstallaAggiornamentoAsync();
+
+        // --- developer (ogni chiamata al server porta l'ID token: il server ricontrolla sempre) ---
+        _azioni["dev.stato"] = _ => Task.FromResult<JsonNode?>(StatoDeveloper());
+        _azioni["dev.sviluppatori"] = _ => DevAsync(HttpMethod.Get, "/v1/dev/sviluppatori");
+        _azioni["dev.aggiungi"] = d => DevAsync(HttpMethod.Post, "/v1/dev/sviluppatori", new JsonObject { ["email"] = Testo(d, "email") });
+        _azioni["dev.togliMe"] = _ => TogliMeAsync();
+        _azioni["dev.registro"] = _ => DevAsync(HttpMethod.Get, "/v1/dev/registro");
+        _azioni["dev.statistiche"] = _ => StatisticheAsync();
+        _azioni["dev.notizie"] = _ => DevAsync(HttpMethod.Get, "/v1/dev/notizie");
+        _azioni["dev.notiziaSalva"] = d => SalvaNotiziaAsync(d);
+        _azioni["dev.notiziaElimina"] = d => DevAsync(HttpMethod.Delete, "/v1/dev/notizie/" + Numero(d, "id"));
+        _azioni["dev.regole"] = _ => DevAsync(HttpMethod.Get, "/v1/dev/regole");
+        _azioni["dev.regoleSalva"] = d => SalvaRegoleAsync(Testo(d, "testo"));
+        _azioni["dev.versioni"] = _ => VersioniDeveloperAsync();
+        _azioni["dev.installaVersione"] = d => InstallaVersioneDeveloperAsync(Testo(d, "versione"));
+        _azioni["dev.restaSu"] = d => Task.FromResult(ImpostaRestaSu(d?["attivo"]?.GetValue<bool>() == true));
+        _azioni["dev.diagnostica"] = _ => Task.FromResult<JsonNode?>(Diagnostica());
+    }
+
+    private static long Numero(JsonNode? d, string chiave) =>
+        d?[chiave] is JsonValue v && v.TryGetValue<long>(out var n) ? n : throw new ErroreUtente("Dati mancanti.");
+
+    // ==================================================================
+    // Errori di accesso: diagnosi pulita nel log + codice per l'utente
+    // ==================================================================
+    /// <summary>
+    /// Scrive nel log la diagnosi COMPLETA (ma pulita dal Sanificatore) e prepara l'errore per l'interfaccia.
+    /// Se il messaggio è quello generico, l'interfaccia mostra anche il codice e "Copia dettagli".
+    /// </summary>
+    private ErroreUtente ErroreAccesso(Exception ex, string contesto)
+    {
+        var diagnosi = DiagnosiAccesso.Crea(ex, _log.NomiDaNascondere);
+        _ultimaDiagnosi = diagnosi;
+        _log.Avviso($"{contesto} non riuscito: {diagnosi.Codice}\n{diagnosi.Dettagli}");
+        var messaggio = ErroriAccesso.Messaggio(ex);
+        var mostraCodice = messaggio is ErroriAccesso.Generico or ErroriAccesso.AppNonConfigurata;
+        var extra = new JsonObject { ["dettagli"] = diagnosi.Dettagli };
+        if (mostraCodice) extra["codiceErrore"] = diagnosi.Codice;
+        return new ErroreUtente(messaggio, "accesso", extra);
+    }
+
+    private void CopiaNegliAppunti(string testo)
+    {
+        // Ripuliamo ancora una volta: negli appunti non deve finire niente di privato.
+        var pulito = Sanificatore.Pulisci(testo, _log.NomiDaNascondere);
+        if (_finestra.InvokeRequired) { _finestra.Invoke(() => CopiaNegliAppunti(pulito)); return; }
+        Clipboard.SetText(string.IsNullOrEmpty(pulito) ? " " : pulito);
+    }
+
+    // ==================================================================
+    // Aggiornamenti (mai in automatico: decide l'utente)
+    // ==================================================================
+    private void AvviaControlloAggiornamenti()
+    {
+        _ = ControllaAggiornamentiAsync(false);
+        if (_finestra.InvokeRequired) { _finestra.BeginInvoke(AvviaControlloAggiornamenti); return; }
+        _timerAggiornamenti ??= new System.Windows.Forms.Timer { Interval = 6 * 60 * 60 * 1000 }; // ogni 6 ore
+        _timerAggiornamenti.Tick -= TickAggiornamenti;
+        _timerAggiornamenti.Tick += TickAggiornamenti;
+        _timerAggiornamenti.Start();
+    }
+
+    private void TickAggiornamenti(object? s, EventArgs e) => _ = ControllaAggiornamentiAsync(false);
+
+    private static JsonObject InfoJson(InfoAggiornamento v) => new()
+    {
+        ["versione"] = v.Versione.ToString(3),
+        ["data"] = v.Data,
+        ["note"] = v.Note,
+        ["installata"] = v.Versione == Costanti.VersioneLauncher,
+        ["precedente"] = v.Versione < Costanti.VersioneLauncher,
+    };
+
+    private async Task<JsonNode?> ControllaAggiornamentiAsync(bool chiestoDallUtente)
+    {
+        InfoAggiornamento? nuova;
+        bool dallaCache;
+        try
+        {
+            var elenco = await _aggiornamenti.ElencoAsync(Ct);
+            dallaCache = _aggiornamenti.DallaCache;
+            if (elenco.Count == 0 && dallaCache)
+            {
+                if (chiestoDallUtente) throw new ErroreUtente("Non riesco a controllare gli aggiornamenti adesso (niente Internet o GitHub non risponde). Riprova più tardi.");
+                return null;
+            }
+            nuova = Aggiornamenti.PiuNuova(elenco, Costanti.VersioneLauncher);
+        }
+        catch (ErroreUtente) { throw; }
+        catch (Exception ex)
+        {
+            _log.Avviso($"Controllo aggiornamenti non riuscito: {ex.GetType().Name}");
+            if (chiestoDallUtente) throw new ErroreUtente("Non riesco a controllare gli aggiornamenti adesso. Riprova più tardi.");
+            return null;
+        }
+
+        // "Resta su questa versione" (scelto da un developer): niente proposte.
+        if (_imp.RestaSuVersione) nuova = null;
+        _aggiornamento = nuova;
+        var risultato = new JsonObject
+        {
+            ["disponibile"] = nuova != null,
+            ["attuale"] = Costanti.VersioneTesto,
+            ["dallaCache"] = dallaCache,
+            ["bloccato"] = _imp.RestaSuVersione,
+        };
+        if (nuova != null)
+        {
+            foreach (var (k, v) in InfoJson(nuova)) risultato[k] = v?.DeepClone();
+            MandaEvento("aggiornamento", risultato.DeepClone());
+        }
+        return risultato;
+    }
+
+    private Task<JsonNode?> InstallaAggiornamentoAsync()
+    {
+        if (_aggiornamento == null) throw new ErroreUtente("Non ci sono aggiornamenti da installare.");
+        return InstallaAsync(_aggiornamento);
+    }
+
+    /// <summary>
+    /// Scarica, controlla lo SHA-256, aspetta che il gioco sia chiuso, poi chiude il launcher
+    /// e avvia l'installazione (che alla fine riapre il launcher).
+    /// </summary>
+    private async Task<JsonNode?> InstallaAsync(InfoAggiornamento info)
+    {
+        if (_installazioneInCorso) throw new ErroreUtente("Sto già installando una versione, aspetta.");
+        if (_preparazioneInCorso) throw new ErroreUtente("Sto preparando il gioco: riprova tra poco.");
+        _installazioneInCorso = true;
+        try
+        {
+            void Stato(string passo, double? percentuale = null) => MandaEvento("progresso", new JsonObject
+            {
+                ["scopo"] = "aggiornamento", ["passo"] = passo, ["versione"] = info.Versione.ToString(3),
+                ["percentuale"] = percentuale == null ? null : Math.Round(percentuale.Value, 1),
+            });
+            var p = new Progress<double>(x => Stato("download", x));
+            Stato("download", 0);
+            var file = await _aggiornamenti.ScaricaEVerificaAsync(info, p, Ct);
+            Stato("verificato", 100);
+
+            // Mai aggiornare con il gioco aperto: aspettiamo che venga chiuso.
+            if (_gioco is { HasExited: false })
+            {
+                Stato("attesaGioco");
+                _log.Info("Aggiornamento pronto: aspetto che il gioco venga chiuso.");
+                while (_gioco is { HasExited: false }) await Task.Delay(2000, Ct);
+            }
+            Stato("installo");
+            _aggiornamenti.AvviaInstallazione(file);
+            // Il setup è partito: chiudiamo il launcher così può sostituire i file.
+            _finestra.BeginInvoke(() => Application.Exit());
+            return true;
+        }
+        catch (InvalidDataException ex)
+        {
+            _log.Avviso($"Aggiornamento annullato: {ex.Message}");
+            throw new ErroreUtente(ex.Message);
+        }
+        catch (HttpRequestException ex)
+        {
+            _log.Avviso($"Download aggiornamento non riuscito: {ex.GetType().Name} {(int?)ex.StatusCode}");
+            throw new ErroreUtente("Download dell'aggiornamento non riuscito: controlla la connessione e riprova.");
+        }
+        finally { _installazioneInCorso = false; }
+    }
+
+    // ==================================================================
+    // Developer
+    // ==================================================================
+    private JsonObject StatoDeveloper() => new()
+    {
+        ["attivo"] = _developer,
+        ["email"] = _developer ? _emailDeveloper : null,
+    };
+
+    /// <summary>Quale account Microsoft usare: quello attivo, altrimenti l'ultimo entrato col browser.</summary>
+    private string? AccountMicrosoftPerDeveloper()
+    {
+        try { _account.Inizializza(); } catch { return null; }
+        string? home = null;
+        if (_attivo != null) home = _account.AccountMicrosoftDi(_attivo.Info.Id);
+        return home ?? _account.UltimoAccountMicrosoft ?? _imp.UltimoAccountMicrosoft;
+    }
+
+    private void ImpostaDeveloper(bool attivo, string? email, string? account)
+    {
+        var cambiato = attivo != _developer || email != _emailDeveloper;
+        _developer = attivo;
+        _emailDeveloper = attivo ? email : null;
+        _accountDeveloper = attivo ? account : null;
+        if (cambiato) MandaEvento("developer", StatoDeveloper());
+    }
+
+    /// <summary>
+    /// Chiede al SERVER se l'account è un developer. Il launcher non decide niente da solo:
+    /// se il server non conferma, la voce "Developer" non compare.
+    /// </summary>
+    private async Task ControllaDeveloperAsync()
+    {
+        try
+        {
+            if (_voltix.Spento) { ImpostaDeveloper(false, null, null); return; }
+            var account = AccountMicrosoftPerDeveloper();
+            var token = await _account.IdTokenAsync(account, Ct);
+            if (token == null) { ImpostaDeveloper(false, null, null); return; }
+            var r = await _voltix.DeveloperAsync(HttpMethod.Post, "/v1/dev/verifica", new JsonObject(), token, Ct);
+            var ok = r?["developer"]?.GetValue<bool>() == true;
+            ImpostaDeveloper(ok, r?["email"]?.GetValue<string>(), account);
+            if (ok) _log.Info("Account developer confermato dal server.");
+        }
+        catch (ErroreVoltix ev) when (ev.Stato == 403)
+        {
+            ImpostaDeveloper(false, null, null); // normale per chi non è developer: nessun avviso
+        }
+        catch (Exception ex)
+        {
+            _log.Avviso($"Verifica developer non riuscita: {ex.GetType().Name}");
+            ImpostaDeveloper(false, null, null);
+        }
+    }
+
+    /// <summary>Chiamata al server per le funzioni Developer (con ID token nuovo ogni volta che serve).</summary>
+    private async Task<JsonNode?> DevAsync(HttpMethod metodo, string percorso, JsonNode? corpo = null)
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        var token = await _account.IdTokenAsync(_accountDeveloper, Ct)
+            ?? throw new ErroreUtente("Non riesco a confermare il tuo account: esci e rientra con l'account Microsoft.");
+        try
+        {
+            return await _voltix.DeveloperAsync(metodo, percorso, corpo, token, Ct);
+        }
+        catch (ErroreVoltix ev) when (ev.Stato == 403)
+        {
+            // Il server dice che non sei (più) developer: togliamo la pagina.
+            ImpostaDeveloper(false, null, null);
+            Naviga("home");
+            throw new ErroreUtente("Il server non ti riconosce più come developer.");
+        }
+    }
+
+    private async Task<JsonNode?> TogliMeAsync()
+    {
+        try
+        {
+            var r = await DevAsync(HttpMethod.Post, "/v1/dev/sviluppatori/togli-me");
+            _log.Info("Ti sei tolto dai developer.");
+            ImpostaDeveloper(false, null, null);
+            Naviga("home");
+            return r;
+        }
+        catch (ErroreVoltix ev) when (ev.Codice == "ultimo_developer")
+        {
+            throw new ErroreUtente("Sei l'unico developer: aggiungine un altro prima di toglierti");
+        }
+    }
+
+    private async Task<JsonNode?> StatisticheAsync()
+    {
+        var orologio = Stopwatch.StartNew();
+        var r = await DevAsync(HttpMethod.Get, "/v1/dev/statistiche");
+        if (r is JsonObject o) o["tempoRispostaMs"] = orologio.ElapsedMilliseconds;
+        return r;
+    }
+
+    private Task<JsonNode?> SalvaNotiziaAsync(JsonNode? d)
+    {
+        var corpo = new JsonObject
+        {
+            ["titolo"] = (d?["titolo"]?.GetValue<string>() ?? "").Trim(),
+            ["testo"] = (d?["testo"]?.GetValue<string>() ?? "").Trim(),
+        };
+        var link = d?["link"]?.GetValue<string>()?.Trim();
+        var immagine = d?["immagine"]?.GetValue<string>()?.Trim();
+        if (!string.IsNullOrEmpty(link)) corpo["link"] = link;
+        if (!string.IsNullOrEmpty(immagine)) corpo["immagine"] = immagine;
+        if (corpo["titolo"]!.GetValue<string>() == "" || corpo["testo"]!.GetValue<string>() == "")
+            throw new ErroreUtente("Scrivi il titolo e il testo della notizia.");
+        return d?["id"] is JsonValue v && v.TryGetValue<long>(out var id)
+            ? DevAsync(HttpMethod.Put, "/v1/dev/notizie/" + id, corpo)
+            : DevAsync(HttpMethod.Post, "/v1/dev/notizie", corpo);
+    }
+
+    private Task<JsonNode?> SalvaRegoleAsync(string testo)
+    {
+        // Primo controllo qui (JSON valido); il controllo completo del formato lo fa il server.
+        JsonNode? regole;
+        try { regole = JsonNode.Parse(testo); }
+        catch (JsonException ex) { throw new ErroreUtente($"Il testo non è un JSON valido (riga {ex.LineNumber + 1}): controlla virgole e parentesi."); }
+        if (regole is not JsonObject) throw new ErroreUtente("Le regole devono essere un oggetto JSON { ... }.");
+        return DevAsync(HttpMethod.Put, "/v1/dev/regole", new JsonObject { ["regole"] = regole });
+    }
+
+    // ---------- Versioni (solo developer) ----------
+    private async Task<JsonNode?> VersioniDeveloperAsync()
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        var elenco = await _aggiornamenti.ElencoAsync(Ct);
+        var arr = new JsonArray();
+        foreach (var v in elenco) arr.Add(InfoJson(v));
+        return new JsonObject
+        {
+            ["installata"] = Costanti.VersioneTesto,
+            ["restaSu"] = _imp.RestaSuVersione,
+            ["dallaCache"] = _aggiornamenti.DallaCache,
+            ["versioni"] = arr,
+        };
+    }
+
+    private async Task<JsonNode?> InstallaVersioneDeveloperAsync(string versione)
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        var elenco = await _aggiornamenti.ElencoAsync(Ct);
+        var info = elenco.FirstOrDefault(v => v.Versione.ToString(3) == versione)
+            ?? throw new ErroreUtente("Versione non trovata su GitHub.");
+        if (info.Versione == Costanti.VersioneLauncher) throw new ErroreUtente("Questa versione è già installata.");
+        if (info.Versione < Costanti.VersioneLauncher)
+        {
+            // Tornando indietro attiviamo "Resta su questa versione", sennò ti verrebbe subito riproposto l'aggiornamento.
+            _imp.RestaSuVersione = true;
+            _imp.Salva(FileImpostazioni);
+            _log.Info($"Ritorno alla versione {versione} chiesto da un developer.");
+        }
+        return await InstallaAsync(info);
+    }
+
+    private JsonNode? ImpostaRestaSu(bool attivo)
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        _imp.RestaSuVersione = attivo;
+        _imp.Salva(FileImpostazioni);
+        if (!attivo) _ = ControllaAggiornamentiAsync(false);
+        return new JsonObject { ["restaSu"] = attivo };
+    }
+
+    // ---------- Diagnostica ----------
+    private JsonNode Diagnostica()
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        string testo;
+        try
+        {
+            // Leggiamo anche se il file è aperto in scrittura; prendiamo le ultime 400 righe.
+            using var fs = new FileStream(_log.PercorsoFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var lettore = new StreamReader(fs);
+            var righe = lettore.ReadToEnd().Split('\n');
+            testo = string.Join('\n', righe.TakeLast(400));
+        }
+        catch (Exception ex) { testo = $"(log non leggibile: {ex.GetType().Name})"; }
+        // Il log è già pulito riga per riga; lo ripuliamo comunque prima di mostrarlo.
+        testo = Sanificatore.Pulisci(testo, _log.NomiDaNascondere);
+        return new JsonObject
+        {
+            ["log"] = testo,
+            ["ultimoErroreAccesso"] = _ultimaDiagnosi == null ? null
+                : new JsonObject { ["codice"] = _ultimaDiagnosi.Codice, ["dettagli"] = _ultimaDiagnosi.Dettagli },
+            ["versione"] = Costanti.VersioneTesto,
+            ["windows"] = Sistema.VersioneWindows(),
+        };
+    }
+}

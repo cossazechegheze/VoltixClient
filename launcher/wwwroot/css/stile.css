@@ -484,6 +484,38 @@ canvas.testa { image-rendering: pixelated; border-radius: 8px; background: #1e29
 
 :focus-visible { outline: 2px solid var(--accento); outline-offset: 2px; }
 
+/* ===== 2.0.1: errore con codice, avviso aggiornamento, pagina Developer ===== */
+.modale.larga { width: 560px; max-width: calc(100vw - 40px); }
+.piccolo-testo { font-size: 12.5px; }
+.codice-errore { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin: -6px 0 18px; border-radius: 12px; background: rgba(8, 13, 26, .55); border: 1px solid var(--bordo); }
+.codice-errore .mono { font-size: 12.5px; color: var(--testo); word-break: break-all; user-select: text; }
+.note-versione { white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 12px 0 18px; padding: 12px 14px; border-radius: 12px; background: rgba(8, 13, 26, .45); border: 1px solid var(--bordo); color: var(--testo-2); font-size: 13px; line-height: 1.5; }
+.avanzamento-agg { margin: -4px 0 18px; display: flex; flex-direction: column; gap: 6px; }
+.barra-agg { height: 8px; border-radius: 6px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.barra-agg > div { height: 100%; width: 0; background: var(--gradiente); transition: width var(--medio); }
+.schede-dev { grid-template-columns: repeat(6, 1fr); margin-bottom: 18px; }
+.dev-griglia { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.dev-riga-campo { display: flex; gap: 10px; margin-top: 14px; }
+.dev-riga-campo .campo { flex: 1; }
+.dev-registro { max-height: 420px; overflow: auto; }
+.dev-registro .voce { padding: 8px 2px; border-bottom: 1px solid var(--bordo); font-size: 12.5px; color: var(--testo-2); }
+.dev-registro .voce:last-child { border-bottom: 0; }
+.dev-registro .voce b { color: var(--testo); font-weight: 600; }
+.dev-numeri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+.dev-numero { padding: 16px; border-radius: 14px; background: rgba(8, 13, 26, .4); border: 1px solid var(--bordo); }
+.dev-numero .valore { font-family: var(--font-titoli); font-size: 26px; font-weight: 700; }
+.dev-numero .etichetta { margin-top: 2px; }
+.dev-testo { color: var(--testo); background: rgba(8, 13, 26, .55); width: 100%; min-height: 360px; resize: vertical; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; line-height: 1.5; padding: 12px; }
+textarea.campo { height: auto; color: var(--testo); font-family: inherit; }
+.dev-log { white-space: pre-wrap; word-break: break-all; max-height: 460px; overflow: auto; font-size: 11.5px; line-height: 1.45; color: var(--testo-2); user-select: text; margin: 0; }
+.dev-versione details { margin-top: 6px; }
+.dev-versione summary { cursor: pointer; color: var(--accento); font-size: 12.5px; }
+.dev-versione .note-versione { margin: 8px 0 0; max-height: 200px; }
+.dev-errore { color: var(--rosso); font-size: 12.5px; margin-top: 8px; white-space: pre-wrap; }
+.etichetta-dev { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; padding: 2px 7px; border-radius: 6px; margin-left: 6px; vertical-align: 1px; background: rgba(56,189,248,.12); color: var(--accento); border: 1px solid rgba(56,189,248,.3); }
+.etichetta-dev.giallo { background: rgba(251,191,36,.1); color: var(--giallo); border-color: rgba(251,191,36,.3); }
+.etichetta-dev.verde { background: rgba(52,211,153,.1); color: var(--verde); border-color: rgba(52,211,153,.3); }
+
 @media (max-width: 1240px) {
   .home-griglia { grid-template-columns: minmax(0, 1fr) 270px; }
   .eroe h2 { font-size: 34px; }

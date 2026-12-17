@@ -2,7 +2,7 @@
 // così non serve installare niente prima e non servono permessi da amministratore.
 //
 // Lo stesso file produce due programmi (vedi tools\costruisci.ps1):
-//   VoltixClient-Setup-2.0.0.exe   installer: contiene il programma come risorsa "programma.zip"
+//   VoltixClient-Setup-2.0.1.exe   installer: contiene il programma come risorsa "programma.zip"
 //   Disinstalla.exe                lo stesso programma senza pacchetto: col nome "Disinstalla" disinstalla
 //
 // Opzioni da riga di comando (per le prove automatiche e per gli aggiornamenti del launcher):
@@ -27,15 +27,15 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("VoltixClient")]
 [assembly: AssemblyProduct("VoltixClient")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 VoltixClient - Licenza MIT")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
-[assembly: AssemblyInformationalVersion("2.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
+[assembly: AssemblyInformationalVersion("2.0.1")]
 
 namespace VoltixClient.Installazione
 {
     static class Comune
     {
-        public const string VERSIONE = "2.0.0";
+        public const string VERSIONE = "2.0.1";
         public const string CHIAVE_DISINSTALLA = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoltixClient";
         /// <summary>Dove la versione 1.x (con Prism) teneva il gioco, dentro la cartella del programma.</summary>
         public const string VECCHIA_ISTANZA = @"Prism\instances\VoltixClient\.minecraft";
@@ -537,9 +537,9 @@ namespace VoltixClient.Installazione
                 ForeColor = Comune.GRIGIO,
                 Location = new Point(0, 98),
                 Size = new Size(484, 72),
-                Text = "Funzioni online: se attive, VoltixClient manda al server Voltix solo il tuo nome e UUID di " +
-                       "Minecraft, quando sei online, i cosmetici scelti e gli amici. Mai email, password, token o " +
-                       "indirizzo IP salvati. Puoi cambiare idea quando vuoi in Impostazioni."
+                Text = "Funzioni online: se attive, VoltixClient manda al server Voltix solo nome e UUID di Minecraft, " +
+                       "quando sei online, la versione del launcher, i cosmetici e gli amici. Mai password, token o IP; " +
+                       "l'email si salva solo per i developer di Voltix. Puoi cambiare idea quando vuoi in Impostazioni."
             };
             online = new CheckBox
             {

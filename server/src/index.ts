@@ -4,17 +4,25 @@
 // Noi guardiamo il "percorso" (es. /v1/amici) e decidiamo quale funzione deve rispondere.
 // È come un centralino telefonico che smista le chiamate!
 
-import type { Ambiente, Giocatore } from "./tipi";
+import type { Ambiente, Giocatore, Sviluppatore } from "./tipi";
 import { ErroreVoltix, aggiungiCors, errori, json, rispostaErrore } from "./risposte";
 import { giocatoreDallaRichiesta, iniziaAccesso, registraProva, verificaAccesso } from "./auth";
 import { controllaLimite } from "./limiti";
 import { aggiornaPresenza } from "./presenza";
 import { accettaRichiesta, cercaAmici, elencoAmici, mandaRichiesta, rifiutaRichiesta, rimuoviAmico } from "./amici";
 import { cambiaCosmetici, controllaUtenti, immagineMantello, mostraCosmetici } from "./cosmetici";
-import { mostraRegole } from "./regole";
-import { elencoNotizie } from "./notizie";
-
-const VERSIONE = "2.0.0"; // (non esportata: il runtime accetta solo gestori come esportazioni)
+import { mostraRegole, regoleSviluppatore, salvaRegole } from "./regole";
+import { cambiaNotizia, cancellaNotizia, creaNotizia, elencoNotizie, tutteLeNotizie } from "./notizie";
+import {
+  VERSIONE_SERVER as VERSIONE,
+  aggiungiSviluppatore,
+  elencoSviluppatori,
+  registroSviluppatori,
+  statistiche,
+  sviluppatoreDallaRichiesta,
+  togliMe,
+  verificaSviluppatore,
+} from "./sviluppatori";
 const TRENTA_GIORNI = 30 * 24 * 60 * 60 * 1000;
 
 /** Una funzione che risponde a una pagina protetta (serve il token). */
@@ -25,7 +33,7 @@ type Pubblica = (richiesta: Request, env: Ambiente, url: URL) => Promise<Respons
 // La "rubrica" del centralino: "METODO percorso" → funzione.
 const pubbliche: Record<string, Pubblica> = {
   "GET /v1/stato": () => json({ ok: true, versione: VERSIONE }),
-  "GET /v1/regole": () => mostraRegole(),
+  "GET /v1/regole": (_r, env) => mostraRegole(env),
   "GET /v1/notizie": (_r, env) => elencoNotizie(env),
   "GET /v1/cosmetici/mantello.png": () => immagineMantello(),
 };
@@ -36,7 +44,7 @@ const accesso: Record<string, Pubblica> = {
 };
 
 const protette: Record<string, Protetta> = {
-  "POST /v1/presenza": (_r, env, io) => aggiornaPresenza(env, io),
+  "POST /v1/presenza": (r, env, io) => aggiornaPresenza(r, env, io),
   "POST /v1/utenti/controlla": (r, env) => controllaUtenti(r, env),
   "GET /v1/amici": (_r, env, io) => elencoAmici(env, io),
   "GET /v1/amici/cerca": (_r, env, io, url) => cercaAmici(url, env, io),
@@ -47,6 +55,40 @@ const protette: Record<string, Protetta> = {
   "GET /v1/cosmetici": (_r, env, io) => mostraCosmetici(env, io),
   "POST /v1/cosmetici": (r, env, io) => cambiaCosmetici(r, env, io),
 };
+
+/** Una funzione che risponde a una pagina dei developer. "id" c'è solo nei percorsi con ":id". */
+type DaSviluppatore = (richiesta: Request, env: Ambiente, io: Sviluppatore, id: number) => Promise<Response>;
+
+// Le pagine dei developer: serve l'ID token Microsoft (intestazione X-Voltix-Id) di un developer.
+// ":id" vuol dire "un numero" (es. /v1/dev/notizie/7).
+// ATTENZIONE: non esiste (e non deve esistere) una pagina per togliere un ALTRO developer.
+const sviluppatori: Record<string, DaSviluppatore> = {
+  "POST /v1/dev/verifica": (_r, env, io) => verificaSviluppatore(env, io),
+  "GET /v1/dev/sviluppatori": (_r, env, io) => elencoSviluppatori(env, io),
+  "POST /v1/dev/sviluppatori": (r, env, io) => aggiungiSviluppatore(r, env, io),
+  "POST /v1/dev/sviluppatori/togli-me": (_r, env, io) => togliMe(env, io),
+  "GET /v1/dev/registro": (_r, env) => registroSviluppatori(env),
+  "GET /v1/dev/statistiche": (_r, env) => statistiche(env),
+  "GET /v1/dev/notizie": (_r, env) => tutteLeNotizie(env),
+  "POST /v1/dev/notizie": (r, env) => creaNotizia(r, env),
+  "PUT /v1/dev/notizie/:id": (r, env, _io, id) => cambiaNotizia(r, env, id),
+  "DELETE /v1/dev/notizie/:id": (_r, env, _io, id) => cancellaNotizia(env, id),
+  "GET /v1/dev/regole": (_r, env) => regoleSviluppatore(env),
+  "PUT /v1/dev/regole": (r, env, io) => salvaRegole(r, env, io),
+};
+
+/**
+ * Cerca nella rubrica dei developer. Prima il percorso esatto, poi quelli con ":id"
+ * (l'ultimo pezzo del percorso deve essere un numero, es. "PUT /v1/dev/notizie/7").
+ */
+function trovaSviluppatore(chiave: string): { funzione: DaSviluppatore; id: number } | null {
+  const esatta = sviluppatori[chiave];
+  if (esatta) return { funzione: esatta, id: 0 };
+  const trovato = /^(.+)\/(\d{1,15})$/.exec(chiave);
+  if (!trovato) return null;
+  const conId = sviluppatori[`${trovato[1]}/:id`];
+  return conId ? { funzione: conId, id: Number(trovato[2]) } : null;
+}
 
 /** Smista la richiesta alla funzione giusta. */
 async function smista(richiesta: Request, env: Ambiente): Promise<Response> {
@@ -77,7 +119,15 @@ async function smista(richiesta: Request, env: Ambiente): Promise<Response> {
     return funzioneProtetta(richiesta, env, io, url);
   }
 
-  // 4) Modalità prova: esiste SOLO se MODALITA_PROVA è "1" (sul computer di sviluppo)
+  // 4) Pagine dei developer: prima il limite (per IP), poi il controllo del token Microsoft
+  const daSviluppatore = trovaSviluppatore(chiave);
+  if (daSviluppatore) {
+    if (!(await controllaLimite(env.LIMITE_API, `ip:${ip}`, 120, 60))) throw errori.troppeRichieste();
+    const io = await sviluppatoreDallaRichiesta(richiesta, env);
+    return daSviluppatore.funzione(richiesta, env, io, daSviluppatore.id);
+  }
+
+  // 5) Modalità prova: esiste SOLO se MODALITA_PROVA è "1" (sul computer di sviluppo)
   if (chiave === "POST /v1/prova/registra" && env.MODALITA_PROVA === "1") {
     return registraProva(richiesta, env);
   }

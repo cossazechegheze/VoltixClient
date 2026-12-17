@@ -16,6 +16,7 @@ export default defineConfig(async () => {
             TEST_MIGRATIONS: migrazioni,
             SEGRETO_TOKEN: "segreto-di-prova",
             MOJANG_SESSION_URL: "https://mojang-finto.test",
+            PRIMO_DEVELOPER: " Primo.Developer@Esempio.it ",
           },
         },
       }),

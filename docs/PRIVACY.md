@@ -1,6 +1,6 @@
 # Informativa sulla privacy di VoltixClient
 
-Ultimo aggiornamento: 15 dicembre 2026 · versione 2.0.0
+Ultimo aggiornamento: 17 dicembre 2026 · versione 2.0.1
 
 VoltixClient è un progetto open source gratuito (licenza MIT). Questa pagina spiega, in parole
 semplici, quali dati passano da dove.
@@ -22,10 +22,12 @@ nome degli altri utenti VoltixClient. Quando sono **attive**, il launcher e la m
 | --- | --- |
 | UUID e nome del tuo account Minecraft | per riconoscerti |
 | Data e ora dell'ultima presenza online | per mostrare agli amici se sei online |
+| Versione del launcher (es. 2.0.1) | per sapere quante persone usano ogni versione |
 | I cosmetici che scegli | per mostrarli agli altri utenti Voltix |
 | La lista dei tuoi amici e delle richieste | per la pagina Amici |
 
-Il server **non salva**: email, password, token, indirizzi IP, posizione, server su cui giochi.
+Il server **non salva**: email (tranne quella dei developer, vedi sotto), password, token, indirizzi IP,
+posizione, server su cui giochi.
 L'indirizzo IP viene usato solo in memoria, per un attimo, per limitare le richieste troppo
 frequenti (protezione dagli abusi), e poi dimenticato. I log automatici delle richieste sono spenti.
 
@@ -37,11 +39,33 @@ oppure nel launcher vai in **Impostazioni → Funzioni online Voltix**, oppure n
 (Shift destro → Generale → Funzioni online Voltix). Spente, VoltixClient non contatta mai il
 server Voltix per i tuoi dati.
 
+## Developer di VoltixClient (solo per chi sviluppa il progetto)
+
+Dalla 2.0.1 il launcher ha una pagina **Developer**, visibile solo alle persone che sviluppano
+VoltixClient. Per riconoscerle:
+
+- Al login Microsoft il launcher chiede anche il permesso **"email"** (OpenID). Microsoft rilascia
+  un **ID token** firmato per la nostra app.
+- Il launcher manda questo ID token al server Voltix **solo** per le funzioni Developer (e per
+  controllare, all'accesso, se l'account è un developer). Il server controlla la firma con le chiavi
+  pubbliche ufficiali di Microsoft, l'app a cui è destinato, chi l'ha emesso e la scadenza; solo dopo
+  legge l'email. L'ID token **non viene mai salvato** (né sul server né su disco) e **non va mai nei log**.
+- Il server salva **solo** l'email dei developer, un'impronta (hash SHA-256) dell'identificativo del
+  loro account Microsoft (per evitare che un altro account con la stessa email prenda il loro posto)
+  e il **registro dei cambi** (chi ha aggiunto o tolto chi, e quando).
+- Per **tutti gli altri** l'email non viene chiesta dal server e **non viene mai salvata**: il server
+  controlla il token, vede che l'email non è nell'elenco dei developer e la dimentica subito.
+
+Sul tuo PC il launcher ricorda solo un identificativo opaco dell'ultimo account Microsoft (non è
+l'email) in `impostazioni.json`, per poter fare il controllo anche quando Xbox o Minecraft danno errore.
+
 ## Cose che VoltixClient scarica sempre (senza mandare dati tuoi)
 
 - **Regole dei server** (`/v1/regole`, file pubblico): quali mod sono vietate su certi server
   (per esempio Hypixel). Se non si scarica, si usa la copia dentro la mod.
-- **Aggiornamenti** da GitHub (`api.github.com`, release di questo progetto), controllati con SHA-256.
+- **Aggiornamenti** da GitHub (`api.github.com`, release di questo progetto), all'avvio e ogni 6 ore.
+  Il launcher non installa mai niente da solo: chiede a te, e prima controlla l'impronta SHA-256.
+- **Notizie di VoltixClient** dal server Voltix (`/v1/notizie`, pubbliche), se le funzioni online sono attive.
 - **Notizie** di Minecraft da `launchercontent.mojang.com` (le stesse del launcher ufficiale).
 
 ## Servizi di altri che usi tramite VoltixClient
@@ -56,7 +80,11 @@ Questi servizi hanno le loro informative:
 
 ## Dati sul tuo PC
 
-- `%APPDATA%\.voltixclient\launcher\`: impostazioni, account (cifrati con DPAPI), log senza token.
+- `%APPDATA%\.voltixclient\launcher\`: impostazioni, account (cifrati con DPAPI), log senza token,
+  ultima risposta di GitHub sugli aggiornamenti (`cache-aggiornamenti.json`).
+- Se l'accesso non riesce, il log contiene una **diagnosi** dell'errore (tipo, codici HTTP/Xbox/Microsoft,
+  inizio della risposta del server) ripulita da token, codici di autorizzazione, email e nomi.
+  "Copia dettagli" copia lo stesso testo ripulito: lo mandi tu, se vuoi.
 - `%APPDATA%\.voltixclient\istanze\`: mondi, screenshot, impostazioni del gioco e delle mod.
 - "Segnala un problema" crea uno zip **sul tuo Desktop** con i log ripuliti (senza token né dati
   personali): non lo manda a nessuno, lo condividi tu se vuoi.

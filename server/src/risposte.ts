@@ -30,8 +30,8 @@ export function aggiungiCors(risposta: Response, origine: string | null): Respon
   h.append("Vary", "Origin");
   if (origine === ORIGINE_PERMESSA) {
     h.set("Access-Control-Allow-Origin", ORIGINE_PERMESSA);
-    h.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    h.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    h.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    h.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Voltix-Id");
     h.set("Access-Control-Max-Age", "86400");
     // Niente "Allow-Credentials": non usiamo cookie.
   }
@@ -51,10 +51,10 @@ export function rispostaErrore(errore: ErroreVoltix): Response {
   return json({ errore: errore.codice, messaggio: errore.message }, errore.stato);
 }
 
-/** Legge il corpo JSON della richiesta (massimo 10 KB) e controlla che sia un oggetto. */
-export async function leggiCorpo(richiesta: Request): Promise<Record<string, unknown>> {
+/** Legge il corpo JSON della richiesta (di solito massimo 10 KB) e controlla che sia un oggetto. */
+export async function leggiCorpo(richiesta: Request, massimo = 10_000): Promise<Record<string, unknown>> {
   const testo = await richiesta.text();
-  if (testo.length > 10_000) throw errori.richiestaNonValida("Il corpo della richiesta è troppo grande.");
+  if (testo.length > massimo) throw errori.richiestaNonValida("Il corpo della richiesta è troppo grande.");
   if (testo.trim() === "") return {};
   let dati: unknown;
   try {

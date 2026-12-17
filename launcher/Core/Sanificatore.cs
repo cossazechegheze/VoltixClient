@@ -9,8 +9,29 @@ namespace VoltixClient.Core;
 public static partial class Sanificatore
 {
     // Un JWT (i token di Microsoft/Minecraft) inizia sempre con "eyJ" e ha 3 pezzi separati da punti.
-    [GeneratedRegex(@"eyJ[\w-]+\.[\w-]+\.[\w-]*")]
+    // (anche i token "JWE" di Xbox, che hanno 5 pezzi)
+    [GeneratedRegex(@"eyJ[\w-]+(?:\.[\w-]*){1,4}")]
     private static partial Regex Jwt();
+
+    // Parametri segreti negli indirizzi: ?code=..., #id_token=..., &refresh_token=...
+    [GeneratedRegex(@"\b(code|access_token|refresh_token|id_token|client_info|session_state|state|login_hint)=[^&\s""'#]+", RegexOptions.IgnoreCase)]
+    private static partial Regex ParametroSegreto();
+
+    // Campi segreti o personali in un JSON: "refresh_token": "...", "gtg": "...", "name": "..."
+    [GeneratedRegex(@"""(access_token|refresh_token|id_token|code|client_info|token|idtoken|refreshtoken|uhs|xid|gtg|gamertag|name|username|preferred_username|login_hint|loginhint|displayname|email)""\s*:\s*""[^""]*""", RegexOptions.IgnoreCase)]
+    private static partial Regex CampoJsonSegreto();
+
+    // Intestazione Xbox: "XBL3.0 x=<userhash>;<token>"
+    [GeneratedRegex(@"XBL3\.0\s+x=[^\s""']+", RegexOptions.IgnoreCase)]
+    private static partial Regex TokenXbox();
+
+    // Codici e token "opachi" dei Microsoft account (es. "M.C507_BAY.2.U.abc…")
+    [GeneratedRegex(@"\bM\.[A-Z0-9]{1,6}_[\w!*$.\-]{8,}")]
+    private static partial Regex CodiceMicrosoft();
+
+    // Qualsiasi stringa lunghissima senza spazi (quasi sicuramente un token)
+    [GeneratedRegex(@"[A-Za-z0-9_\-+/=]{80,}")]
+    private static partial Regex StringaLunga();
 
     [GeneratedRegex(@"--accessToken\s+\S+", RegexOptions.IgnoreCase)]
     private static partial Regex ArgomentoToken();
@@ -39,6 +60,11 @@ public static partial class Sanificatore
 
         // 1) token e segreti
         t = Jwt().Replace(t, "<token>");
+        t = TokenXbox().Replace(t, "XBL3.0 x=<token>");
+        t = ParametroSegreto().Replace(t, m => m.Groups[1].Value + "=<nascosto>");
+        t = CampoJsonSegreto().Replace(t, m => "\"" + m.Groups[1].Value + "\":\"<nascosto>\"");
+        t = CodiceMicrosoft().Replace(t, "<codice>");
+        t = StringaLunga().Replace(t, "<token>");
         t = ArgomentoToken().Replace(t, "--accessToken <token>");
         t = AccessTokenValore().Replace(t, "accessToken=<token>");
         t = TokenDuePunti().Replace(t, "token:<token>");
