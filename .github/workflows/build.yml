@@ -99,6 +99,21 @@ jobs:
           if (Test-Path $rapporto) { Get-Content $rapporto } else { Write-Host 'Nessun rapporto scritto.' }
           if ($p.ExitCode -ne 0) { throw "Autoverifica fallita (codice $($p.ExitCode)): niente release." }
 
+      # ---------------- Prova di installazione sul launcher PUBBLICATO ----------------
+      # Senza account (sessione finta): scarica e prepara 1.8.9 Voltix Edition e Vanilla in una cartella
+      # temporanea (librerie, natives, asset, Java, profilo Legacy Fabric), controlla le impronte di
+      # TUTTI i file, il classpath, i natives estratti e la riga di comando. Il gioco NON viene avviato.
+      # Se qualcosa non va il job si ferma e la release NON parte.
+      - name: Prova di installazione del gioco (launcher pubblicato)
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $cartella = Join-Path $env:RUNNER_TEMP 'voltix-prova-installazione'
+          $rapporto = Join-Path $env:RUNNER_TEMP 'prova-installazione.txt'
+          $p = Start-Process -FilePath (Resolve-Path 'build/app/VoltixClient.exe') -ArgumentList "--prova-installazione `"$cartella`" `"$rapporto`"" -Wait -PassThru
+          if (Test-Path $rapporto) { Get-Content $rapporto | Where-Object { $_ -notmatch '^\[download' } } else { Write-Host 'Nessun rapporto scritto.' }
+          if ($p.ExitCode -ne 0) { throw "Prova di installazione fallita (codice $($p.ExitCode)): niente release." }
+
       - name: Installer, zip e SHA-256
         shell: pwsh
         run: ./tools/costruisci.ps1 -SoloInstaller

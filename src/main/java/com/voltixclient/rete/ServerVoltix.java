@@ -119,10 +119,21 @@ public final class ServerVoltix {
 						return;
 					}
 					String serverId = sfida.get("serverId").getAsString();
-					// Passo 2: Minecraft dice a Mojang "sto entrando". Il token va solo a Mojang.
-					mc.getSessionService().joinServer(profilo, mc.getSession().getAccessToken(), serverId);
-					richiesta.addProperty("serverId", serverId);
-					JsonObject risposta = chiama("POST", "/v1/auth/verifica", richiesta);
+					String uuid = profilo.getId().toString().replace("-", "");
+					JsonObject risposta = null;
+					try {
+						// Passo 2 (dalla 2.0.3): firme di Mojang (vedi FirmeMojang). Il token va solo a Mojang.
+						risposta = chiama("POST", "/v1/auth/verifica",
+								FirmeMojang.provaIdentita(mc.getSession().getAccessToken(), uuid, profilo.getName(), serverId));
+					} catch (Exception e) {
+						VoltixClient.LOG.info("Server Voltix: firme non disponibili (" + e.getClass().getSimpleName() + ": " + e.getMessage() + "), provo il metodo vecchio");
+					}
+					if (risposta == null) {
+						// Metodo vecchio: Minecraft dice a Mojang "sto entrando" e Voltix chiede a Mojang.
+						mc.getSessionService().joinServer(profilo, mc.getSession().getAccessToken(), serverId);
+						richiesta.addProperty("serverId", serverId);
+						risposta = chiama("POST", "/v1/auth/verifica", richiesta);
+					}
 					if (risposta == null || !risposta.has("token")) {
 						return;
 					}

@@ -86,6 +86,7 @@ const TESTI = {
     "imp.cambiaTitolo": "Cambiare cartella?", "imp.cambiaTesto": "I file già scaricati NON vengono spostati: nella nuova cartella il gioco verrà scaricato di nuovo.",
     "imp.aggiornamenti": "Aggiornamenti", "imp.controlla": "Controlla aggiornamenti",
     "imp.problema": "Hai un problema?", "imp.problemaDescr": "Crea sul Desktop un file con i log (senza dati privati) da mandare a chi ti aiuta.",
+    "imp.riparaTitolo": "Ripara installazione", "imp.riparaDescr": "Ricontrolla tutti i file del gioco e riscarica quelli rovinati o mancanti. Mondi, impostazioni e screenshot restano.", "imp.ripara": "Ripara installazione", "imp.riparaFatto": "Installazione riparata: ora puoi giocare!",
     "imp.segnala": "Segnala un problema", "imp.segnalaFatto": "Fatto! Il file \"{0}\" è sul tuo Desktop: mandalo a chi ti aiuta.",
 
     "agg.disponibile": "Nuova versione {0} disponibile", "agg.nessuno": "Hai già l'ultima versione.",
@@ -185,6 +186,7 @@ const TESTI = {
     "imp.cambiaTitolo": "Change folder?", "imp.cambiaTesto": "Files already downloaded are NOT moved: the game will be downloaded again in the new folder.",
     "imp.aggiornamenti": "Updates", "imp.controlla": "Check for updates",
     "imp.problema": "Having a problem?", "imp.problemaDescr": "Creates a file on your Desktop with the logs (no private data) to send to whoever helps you.",
+    "imp.riparaTitolo": "Repair installation", "imp.riparaDescr": "Checks every game file again and downloads the damaged or missing ones. Worlds, settings and screenshots are kept.", "imp.ripara": "Repair installation", "imp.riparaFatto": "Installation repaired: you can play now!",
     "imp.segnala": "Report a problem", "imp.segnalaFatto": "Done! The file \"{0}\" is on your Desktop: send it to whoever helps you.",
 
     "agg.disponibile": "New version {0} available", "agg.nessuno": "You already have the latest version.",

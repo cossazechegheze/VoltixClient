@@ -14,9 +14,31 @@ Errori: `{"errore": "<codice>", "messaggio": "<testo in italiano>"}` con stato H
 - Il "token Voltix" restituito dopo la verifica NON è salvato nel database: è firmato con HMAC-SHA256
   usando il segreto `SEGRETO_TOKEN` (impostato con `wrangler secret put`). Dura 30 giorni.
 
-## Identità (metodo standard dei server Minecraft)
+## Identità
 1. `POST /v1/auth/inizia` corpo `{"nome": "Steve"}` → `{"serverId": "<40 caratteri esadecimali>", "scadeTra": 120}`
    Il serverId è HMAC(segreto, "sfida:" + nome minuscolo + ":" + finestra di 60 s), quindi non serve salvarlo.
+
+### Metodo principale (dalla 2.0.3): firme di Mojang
+I server di Mojang rispondono **403** a tutte le richieste che arrivano da Cloudflare Workers
+(provato il 17/12/2026: `hasJoined`, profili, `publickeys`), quindi il server non può chiamare Mojang.
+Verifica invece, senza rete, tre firme con le chiavi **pubbliche** di Mojang
+(`src/chiavi-mojang.json`, da `https://api.minecraftservices.com/publickeys`):
+
+2. Il client chiede a Mojang il suo certificato: `POST https://api.minecraftservices.com/player/certificates`
+   con `Authorization: Bearer <token Minecraft>` (il token va SOLO a Mojang). La chiave privata resta sul PC.
+3. Il client legge il profilo pubblico firmato: `GET https://sessionserver.mojang.com/session/minecraft/profile/<uuid>?unsigned=false`.
+4. `POST /v1/auth/verifica` corpo:
+   `{"nome","serverId","uuid","chiavePubblica":"<DER X.509 base64>","scadenzaChiave":<ms>,"firmaMojang":"<publicKeySignatureV2>","firmaSfida":"<base64>","textures":{"valore","firma"}}`
+   - `firmaMojang`: SHA1withRSA di Mojang (chiavi `playerCertificateKeys`) su UUID (16 byte) + scadenza in ms
+     (8 byte big endian) + chiave pubblica DER — lo stesso formato di Minecraft/Velocity;
+   - `firmaSfida`: SHA256withRSA della chiave del giocatore sul testo `voltix-accesso:<serverId>:<uuid>`;
+   - `textures`: firma SHA1withRSA di Mojang (chiavi `profilePropertyKeys`); dentro ci sono `profileId`
+     (deve essere l'UUID), `profileName` (deve essere il nome della sfida) e `timestamp` (massimo 1 giorno).
+   Tutto giusto → `{"token","uuid","nome","metodo":"firme"}`. Altrimenti 401 `non_verificato` con
+   `dettaglio` (`certificato_scaduto`, `firma_certificato`, `firma_sfida`, `firma_profilo`, `profilo_diverso`,
+   `profilo_vecchio`, `nome_diverso`).
+
+### Metodo vecchio (fino alla 2.0.2, ancora accettato)
 2. Il client chiama Mojang: `POST https://sessionserver.mojang.com/session/minecraft/join`
    `{"accessToken": "...", "selectedProfile": "<uuid senza trattini>", "serverId": "<serverId>"}`
    (il token va SOLO a Mojang, mai a Voltix).
@@ -24,7 +46,7 @@ Errori: `{"errore": "<codice>", "messaggio": "<testo in italiano>"}` con stato H
    Il server controlla che il serverId sia valido (finestra attuale o precedente), poi chiama
    `GET https://sessionserver.mojang.com/session/minecraft/hasJoined?username=<nome>&serverId=<serverId>`.
    200 con `{"id","name"}` → registra/aggiorna l'utente → `{"token": "...", "uuid": "<32 hex>", "nome": "Steve"}`.
-   204/altro → 401 `non_verificato`.
+   204/altro → 401 `non_verificato` con `dettaglio` = `mojang_http_<codice>` (da Cloudflare di solito `mojang_http_403`).
 
 Le richieste protette usano l'intestazione `Authorization: Bearer <token Voltix>`.
 UUID sempre in formato 32 caratteri esadecimali minuscoli, senza trattini.

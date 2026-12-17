@@ -113,7 +113,7 @@ const finto = (() => {
       case "inizio":
         setTimeout(() => emetti("presenza", { richieste: 1 }), 800);
         return {
-          versione: "2.0.2", pagina: new URLSearchParams(location.search).get("pagina") || "home",
+          versione: "2.0.3", pagina: new URLSearchParams(location.search).get("pagina") || "home",
           regioneNonClient: true, massimizzata: false, ramTotaleMb: 16384, memoriaConsigliataMb: 4096,
           impostazioni: stato.impostazioni, versioni: stato.versioni, account: elencoAccount(), inGioco: false,
         };
@@ -129,6 +129,7 @@ const finto = (() => {
       }
       case "versioni.elenco": return stato.versioni;
       case "versioni.ripara":
+      case "versioni.riparaTutto":
         for (let p = 0; p <= 100; p += 10) { emetti("progresso", { scopo: "ripara", passo: "download", percentuale: p, file: "file-" + p + ".jar" }); await attesa(120); }
         return stato.versioni;
       case "mod.elenco": return modElenco();

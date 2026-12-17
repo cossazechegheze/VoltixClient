@@ -1,4 +1,4 @@
-using VoltixClient.Prova;
+using VoltixClient.Core;
 using Xunit;
 using Xunit.Abstractions;
 

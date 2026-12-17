@@ -18,7 +18,6 @@
   </ItemGroup>
   <ItemGroup>
     <!-- La prova di installazione reale è la stessa di ProvaAvvio (parte solo con VOLTIX_PROVA_INSTALLAZIONE). -->
-    <Compile Include="..\ProvaAvvio\ProvaInstallazione.cs" Link="ProvaInstallazione.cs" />
   </ItemGroup>
   <Import Project="..\ContenutiApp.props" />
 </Project>

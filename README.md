@@ -36,7 +36,7 @@ all'avvio del gioco, lingua, cartella dati, funzioni online, aggiornamenti) e **
   vietata mostra un lucchetto grigio e "Non consentita su questo server", e torna quando esci.
 
 **Server Voltix** (`server/`): Cloudflare Workers + D1 su `https://voltix.cossazechegheze.com`.
-Verifica l'identità con `join`/`hasJoined` di Mojang, senza mai ricevere token. Salva solo
+Verifica l'identità con le firme digitali di Mojang (certificato del giocatore + profilo firmato), senza mai ricevere token. Salva solo
 UUID/nome, ultima presenza, cosmetici e amici. API: [docs/API-SERVER.md](docs/API-SERVER.md).
 
 ## Architettura

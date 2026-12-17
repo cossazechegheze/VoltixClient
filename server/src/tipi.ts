@@ -24,6 +24,8 @@ export interface Ambiente {
    * Vengono usate SOLO se MODALITA_PROVA è "1": in produzione sono ignorate.
    */
   JWKS_PROVA?: string;
+  /** Chiavi Mojang finte (JSON come chiavi-mojang.json) per i test. Usate SOLO se MODALITA_PROVA è "1". */
+  CHIAVI_MOJANG_PROVA?: string;
   /** Email del primo developer (segreto Cloudflare, mai nel repository). Usata una volta sola. */
   PRIMO_DEVELOPER?: string;
 }

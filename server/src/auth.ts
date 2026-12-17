@@ -10,6 +10,7 @@
 // Se qualcuno lo modifica anche di una sola lettera, la firma non torna più.
 
 import type { Ambiente, Giocatore } from "./tipi";
+import { verificaIdentita, type ProvaIdentita } from "./firmeMojang";
 import { ErroreVoltix, errori, controllaNome, controllaUuid, json, leggiCorpo } from "./risposte";
 
 const UN_MINUTO = 60_000;
@@ -128,23 +129,43 @@ export async function verificaAccesso(richiesta: Request, env: Ambiente): Promis
   const attuale = await calcolaServerId(env.SEGRETO_TOKEN, nome, finestra);
   const precedente = await calcolaServerId(env.SEGRETO_TOKEN, nome, finestra - 1);
   if (serverId !== attuale && serverId !== precedente) {
+    console.log("[auth] verifica: sfida diversa o scaduta");
     throw new ErroreVoltix(401, "sfida_non_valida", "La sfida è sbagliata o scaduta: ricomincia l'accesso.");
   }
 
-  // 2) Chiediamo a Mojang se il giocatore ha davvero usato questa sfida.
+  // 2a) Metodo principale (dalla 2.0.3): le firme di Mojang, controllate qui senza chiamare Mojang
+  //     (i server di Mojang rispondono 403 ai Worker di Cloudflare). Vedi firmeMojang.ts.
+  if (corpo.chiavePubblica !== undefined) {
+    const { uuid, nome: nomeVero } = await verificaIdentita(env, corpo as unknown as ProvaIdentita, serverId, nome);
+    await salvaGiocatore(env, uuid, nomeVero);
+    const token = await creaToken(env.SEGRETO_TOKEN, { uuid, nome: nomeVero });
+    console.log("[auth] verifica con firme Mojang: ok");
+    return json({ token, uuid, nome: nomeVero, metodo: "firme" });
+  }
+
+  // 2b) Metodo vecchio (versioni fino alla 2.0.2): chiediamo a Mojang se il giocatore ha usato la sfida.
+  //     Funziona solo se Mojang non blocca la richiesta.
   const base = env.MOJANG_SESSION_URL || "https://sessionserver.mojang.com";
   const indirizzo = `${base}/session/minecraft/hasJoined?username=${encodeURIComponent(nome)}&serverId=${serverId}`;
   let profilo: { id?: unknown; name?: unknown } | null = null;
+  let statoMojang = 0;
   try {
-    const risposta = await fetch(indirizzo, { headers: { Accept: "application/json" } });
+    // Mojang rifiuta (403) le richieste senza User-Agent: i Worker non lo mettono da soli.
+    const risposta = await fetch(indirizzo, {
+      headers: { Accept: "application/json", "User-Agent": "VoltixServer/2.0.3 (+https://github.com/cossazechegheze/VoltixClient)" },
+    });
+    statoMojang = risposta.status;
     if (risposta.status === 200) profilo = await risposta.json();
   } catch {
-    throw new ErroreVoltix(500, "mojang_non_risponde", "I server di Mojang non rispondono. Riprova tra poco.");
+    console.log("[auth] hasJoined: Mojang non risponde");
+    throw new ErroreVoltix(500, "mojang_non_risponde", "I server di Mojang non rispondono. Riprova tra poco.", "mojang_rete");
   }
+  // Nel log solo il codice HTTP di Mojang (niente nome, UUID o IP).
+  console.log(`[auth] hasJoined: HTTP ${statoMojang}`);
   const uuid = typeof profilo?.id === "string" ? profilo.id.replace(/-/g, "").toLowerCase() : "";
   const nomeVero = typeof profilo?.name === "string" ? profilo.name : "";
   if (!/^[0-9a-f]{32}$/.test(uuid) || !nomeVero) {
-    throw new ErroreVoltix(401, "non_verificato", "Mojang non ha confermato il tuo account. Riprova dal gioco.");
+    throw new ErroreVoltix(401, "non_verificato", "Mojang non ha confermato il tuo account. Riprova dal gioco.", `mojang_http_${statoMojang}`);
   }
 
   // 3) Registriamo il giocatore (o aggiorniamo il nome se l'ha cambiato).

@@ -126,7 +126,41 @@ public sealed class ServiziMojang(HttpClient http)
         risposta.EnsureSuccessStatusCode();
     }
 
-    // ------------------------------ IDENTITÀ (join) ------------------------------
+    // ------------------------------ IDENTITÀ (firme, dalla 2.0.3) ------------------------------
+
+    /// <summary>
+    /// Certificato del giocatore (lo stesso che Minecraft usa per firmare la chat): Mojang ci dà una
+    /// coppia di chiavi e firma "UUID + scadenza + chiave pubblica". Il token va SOLO a Mojang.
+    /// La chiave privata resta in memoria e serve solo a firmare la sfida di Voltix.
+    /// </summary>
+    public async Task<CertificatoGiocatore> CertificatoAsync(string tokenMinecraft, CancellationToken ct)
+    {
+        using var r = Richiesta(HttpMethod.Post, "/player/certificates", tokenMinecraft);
+        r.Content = new ByteArrayContent([]);
+        using var risposta = await http.SendAsync(r, ct);
+        if (!risposta.IsSuccessStatusCode)
+            throw new HttpRequestException($"Certificato Mojang: HTTP {(int)risposta.StatusCode}", null, risposta.StatusCode);
+        var j = JsonNode.Parse(await risposta.Content.ReadAsStringAsync(ct));
+        return CertificatoGiocatore.Leggi(j);
+    }
+
+    /// <summary>Il profilo pubblico firmato da Mojang ("textures"): contiene UUID e nome attuale.</summary>
+    public async Task<(string Valore, string Firma)> ProfiloFirmatoAsync(string uuid, CancellationToken ct)
+    {
+        var url = $"https://sessionserver.mojang.com/session/minecraft/profile/{uuid.Replace("-", "")}?unsigned=false";
+        using var risposta = await http.GetAsync(url, ct);
+        if (risposta.StatusCode != HttpStatusCode.OK)
+            throw new HttpRequestException($"Profilo Mojang: HTTP {(int)risposta.StatusCode}", null, risposta.StatusCode);
+        var j = JsonNode.Parse(await risposta.Content.ReadAsStringAsync(ct));
+        foreach (var p in j?["properties"]?.AsArray() ?? [])
+        {
+            if (p?["name"]?.GetValue<string>() == "textures" && p["value"]?.GetValue<string>() is { } v && p["signature"]?.GetValue<string>() is { } f)
+                return (v, f);
+        }
+        throw new InvalidDataException("Il profilo di Mojang non contiene la firma.");
+    }
+
+    // ------------------------------ IDENTITÀ (join, metodo vecchio) ------------------------------
 
     /// <summary>
     /// "Entra" in un server finto con il serverId dato da Voltix: è il metodo standard dei server

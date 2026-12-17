@@ -66,7 +66,7 @@ import java.io.File;
 public class VoltixClient implements ClientModInitializer {
 	public static final String MOD_ID = "voltixclient";
 	public static final String NOME = "VoltixClient";
-	public static final String VERSIONE = "2.0.0";
+	public static final String VERSIONE = "2.0.3";
 	public static final Logger LOG = LogManager.getLogger(NOME);
 
 	/** Le immagini della mod (in src/main/resources/assets/voltixclient/). */

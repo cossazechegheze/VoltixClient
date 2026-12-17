@@ -73,6 +73,52 @@ public sealed partial class Ponte
         return new ErroreUtente(messaggio, "accesso", extra);
     }
 
+    /// <summary>
+    /// Errore durante download/preparazione del gioco: scrive nel log indirizzo completo, file,
+    /// codice HTTP e passo; all'utente mostra un messaggio semplice con "Codice errore" e "Copia dettagli".
+    /// </summary>
+    private ErroreUtente ErroreGioco(Exception ex, string contesto)
+    {
+        string codice, messaggio, dettaglio;
+        switch (ex)
+        {
+            case ErroreDownload ed:
+                dettaglio = ed.PerLog();
+                codice = ed.Passo switch
+                {
+                    "download" => $"Download HTTP {ed.CodiceHttp}",
+                    "verifica" => "File rovinato",
+                    "nativi" => "Natives rovinati",
+                    _ => "Download rete",
+                };
+                messaggio = ed.Passo switch
+                {
+                    "download" when ed.CodiceHttp == 404 => "Un file del gioco non si trova sul server (errore 404). Premi \"Ripara installazione\" nelle Impostazioni e riprova.",
+                    "download" => $"Il server dei file ha risposto con l'errore {ed.CodiceHttp}. Riprova tra poco.",
+                    "verifica" or "nativi" => "Alcuni file del gioco erano rovinati. Premi \"Ripara installazione\" nelle Impostazioni e riprova.",
+                    _ => "Download non riuscito: controlla la connessione a Internet e riprova.",
+                };
+                break;
+            case HttpRequestException h:
+                codice = $"Download HTTP {(int?)h.StatusCode}";
+                dettaglio = $"passo=preparazione http={(int?)h.StatusCode} motivo={h.Message}";
+                messaggio = "Download non riuscito: controlla la connessione a Internet e riprova.";
+                break;
+            default:
+                codice = ex.GetType().Name;
+                dettaglio = $"passo=preparazione tipo={ex.GetType().FullName} motivo={ex.Message}";
+                messaggio = "Alcuni file del gioco erano rovinati. Premi \"Ripara installazione\" nelle Impostazioni e riprova.";
+                break;
+        }
+        _log.Errore($"{contesto} non riuscito: {dettaglio}");
+        var dettagli = Sanificatore.Pulisci($"VoltixClient {Costanti.VersioneTesto} · Windows {Environment.OSVersion.Version}\n{contesto}\n{dettaglio}", _log.NomiDaNascondere);
+        return new ErroreUtente(messaggio, "download", new JsonObject { ["codiceErrore"] = codice, ["dettagli"] = dettagli });
+    }
+
+    /// <summary>Errori che vengono dalla preparazione dei file del gioco (download, zip rovinati…).</summary>
+    private static bool EErroreFile(Exception ex) =>
+        ex is ErroreDownload or HttpRequestException or InvalidDataException || ex.GetType().Name.Contains("Zip");
+
     private void CopiaNegliAppunti(string testo)
     {
         // Ripuliamo ancora una volta: negli appunti non deve finire niente di privato.

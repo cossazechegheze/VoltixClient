@@ -1,6 +1,6 @@
 # Informativa sulla privacy di VoltixClient
 
-Ultimo aggiornamento: 17 dicembre 2026 · versione 2.0.1
+Ultimo aggiornamento: 17 dicembre 2026 · versione 2.0.3
 
 VoltixClient è un progetto open source gratuito (licenza MIT). Questa pagina spiega, in parole
 semplici, quali dati passano da dove.
@@ -31,8 +31,11 @@ posizione, server su cui giochi.
 L'indirizzo IP viene usato solo in memoria, per un attimo, per limitare le richieste troppo
 frequenti (protezione dagli abusi), e poi dimenticato. I log automatici delle richieste sono spenti.
 
-La tua identità viene verificata con il sistema ufficiale di Mojang (`join` / `hasJoined`):
-il token Minecraft va solo a Mojang, il server Voltix non lo riceve mai.
+La tua identità viene verificata con le firme digitali di Mojang: il launcher chiede a Mojang il tuo
+"certificato giocatore" (lo stesso che Minecraft usa per la chat) e manda al server Voltix solo la
+chiave **pubblica**, le firme di Mojang e il tuo profilo pubblico (UUID e nome). Il token Minecraft
+va solo a Mojang e la chiave privata resta sul tuo PC: il server Voltix non riceve mai nessun token
+e non salva certificati né firme.
 
 **Come spegnerle:** durante l'installazione togli la spunta "Attiva le funzioni online Voltix",
 oppure nel launcher vai in **Impostazioni → Funzioni online Voltix**, oppure nel gioco

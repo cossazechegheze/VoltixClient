@@ -2,7 +2,7 @@
 // così non serve installare niente prima e non servono permessi da amministratore.
 //
 // Lo stesso file produce due programmi (vedi tools\costruisci.ps1):
-//   VoltixClient-Setup-2.0.2.exe   installer: contiene il programma come risorsa "programma.zip"
+//   VoltixClient-Setup-2.0.3.exe   installer: contiene il programma come risorsa "programma.zip"
 //   Disinstalla.exe                lo stesso programma senza pacchetto: col nome "Disinstalla" disinstalla
 //
 // Opzioni da riga di comando (per le prove automatiche e per gli aggiornamenti del launcher):
@@ -27,15 +27,15 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("VoltixClient")]
 [assembly: AssemblyProduct("VoltixClient")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 VoltixClient - Licenza MIT")]
-[assembly: AssemblyVersion("2.0.2.0")]
-[assembly: AssemblyFileVersion("2.0.2.0")]
-[assembly: AssemblyInformationalVersion("2.0.2")]
+[assembly: AssemblyVersion("2.0.3.0")]
+[assembly: AssemblyFileVersion("2.0.3.0")]
+[assembly: AssemblyInformationalVersion("2.0.3")]
 
 namespace VoltixClient.Installazione
 {
     static class Comune
     {
-        public const string VERSIONE = "2.0.2";
+        public const string VERSIONE = "2.0.3";
         public const string CHIAVE_DISINSTALLA = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VoltixClient";
         /// <summary>Dove la versione 1.x (con Prism) teneva il gioco, dentro la cartella del programma.</summary>
         public const string VECCHIA_ISTANZA = @"Prism\instances\VoltixClient\.minecraft";

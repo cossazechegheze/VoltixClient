@@ -9,6 +9,8 @@ export class ErroreVoltix extends Error {
     public stato: number,
     public codice: string,
     messaggio: string,
+    /** Dettaglio tecnico facoltativo per la diagnosi (es. "mojang_http_204"). Mai dati personali. */
+    public dettaglio?: string,
   ) {
     super(messaggio);
   }
@@ -48,7 +50,12 @@ export function json(dati: unknown, stato = 200): Response {
 
 /** Crea una risposta di errore nel formato {"errore","messaggio"}. */
 export function rispostaErrore(errore: ErroreVoltix): Response {
-  return json({ errore: errore.codice, messaggio: errore.message }, errore.stato);
+  return json(
+    errore.dettaglio
+      ? { errore: errore.codice, messaggio: errore.message, dettaglio: errore.dettaglio }
+      : { errore: errore.codice, messaggio: errore.message },
+    errore.stato,
+  );
 }
 
 /** Legge il corpo JSON della richiesta (di solito massimo 10 KB) e controlla che sia un oggetto. */

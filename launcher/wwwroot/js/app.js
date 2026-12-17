@@ -801,6 +801,18 @@ function preparaImpostazioni() {
       if (r && r.disponibile) apriAggiornamento(r); else notifica(testo, "info");
     } catch { } finally { b.disabled = false; }
   };
+  $("#riparaTutto").onclick = async () => {
+    if (S.occupato || S.inGioco) { notifica(t("ver.attendi"), "errore"); return; }
+    const b = $("#riparaTutto"); b.disabled = true;
+    S.occupato = true; mostraGioca();
+    notifica(t("ver.riparo"), "info");
+    mostraAvanzamento({ scopo: "ripara", passo: "prepara", percentuale: 0 });
+    try { S.versioni = await prova("versioni.riparaTutto"); notifica(t("imp.riparaFatto"), "successo", 7000); }
+    catch { } finally {
+      b.disabled = false; S.occupato = false; mostraGioca();
+      $("#avanzamento").classList.add("nascosto");
+    }
+  };
   $("#segnala").onclick = async () => {
     const b = $("#segnala"); b.disabled = true;
     try { const r = await prova("segnala"); notifica(t("imp.segnalaFatto", r.nome), "successo", 10000); } catch { } finally { b.disabled = false; }

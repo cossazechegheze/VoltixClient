@@ -1,14 +1,35 @@
-// Prova di installazione condivisa: la usano ProvaAvvio (da riga di comando) e le prove xUnit
-// (solo se si imposta la variabile VOLTIX_PROVA_INSTALLAZIONE, perché scarica ~200 MB).
+// Prova di installazione condivisa: la usano il launcher pubblicato ("--prova-installazione",
+// eseguita da GitHub Actions prima di ogni release), ProvaAvvio (da riga di comando) e le prove
+// xUnit (solo se si imposta la variabile VOLTIX_PROVA_INSTALLAZIONE, perché scarica ~200 MB).
+// Nessun account: usa una sessione finta "Prova" e NON avvia il gioco (a meno di avvia=true).
 using System.IO.Compression;
 using System.Text.RegularExpressions;
 using CmlLib.Core.Auth;
-using VoltixClient.Core;
 
-namespace VoltixClient.Prova;
+namespace VoltixClient.Core;
 
 public static class ProvaInstallazione
 {
+    /// <summary>Prepara TUTTE le versioni del catalogo (Voltix Edition e Vanilla). 0 = tutto a posto.</summary>
+    public static async Task<int> EseguiTutteAsync(string cartellaDati, TextWriter o)
+    {
+        var falliti = 0;
+        foreach (var v in CatalogoVersioni.Carica(Path.Combine(AppContext.BaseDirectory, "versioni.json")))
+        {
+            o.WriteLine($"===== {v.Nome} =====");
+            try { if (await EseguiAsync(cartellaDati, v.Id, false, o) != 0) falliti++; }
+            catch (Exception ex)
+            {
+                falliti++;
+                o.WriteLine($"PROVA FALLITA: {ex.GetType().FullName}: {Sanificatore.Pulisci(ex.Message)}");
+                if (ex is ErroreDownload ed) o.WriteLine("  " + Sanificatore.Pulisci(ed.PerLog()));
+            }
+            o.WriteLine();
+        }
+        o.WriteLine(falliti == 0 ? "RISULTATO: tutte le versioni sono pronte e integre." : $"RISULTATO: {falliti} versioni con problemi.");
+        return falliti == 0 ? 0 : 1;
+    }
+
     /// <summary>
     /// Prepara e installa la versione nella cartella dati indicata, costruisce il processo (senza avviarlo,
     /// a meno di avvia=true) e controlla classpath e natives. Restituisce 0 se tutto è a posto.
@@ -77,6 +98,19 @@ public static class ProvaInstallazione
         o.WriteLine("Chiavi argomenti di gioco (valori nascosti): " + string.Join(" ", chiavi));
 
         var errori = new List<string>();
+        // Tutti i file (librerie, natives, asset, runtime Java, jar del gioco): ci sono e hanno l'impronta giusta?
+        var problemi = Lanciatore.ControllaFile(pronto.File, controllaImpronte: true);
+        o.WriteLine($"File controllati con impronta/dimensione/zip: {pronto.File.Count(f => !string.IsNullOrEmpty(f.Path) && !string.IsNullOrEmpty(f.Url))}, problemi: {problemi.Count}");
+        foreach (var (f, m) in problemi.Take(20)) errori.Add($"File non integro: {Nascondi(f.Path ?? "")} ({m})");
+        // Ogni voce del classpath esiste ed è un jar che si apre.
+        foreach (var v in voci)
+        {
+            if (!File.Exists(v)) errori.Add("Voce del classpath mancante: " + Nascondi(v));
+            else if (!Scaricamenti.ZipSiApre(v, out var mz)) errori.Add($"Jar del classpath rovinato: {Nascondi(v)} ({mz})");
+        }
+        if (!File.Exists(pronto.PercorsoJava)) errori.Add("Java mancante: " + Nascondi(pronto.PercorsoJava));
+        foreach (var chiave in new[] { "--username", "--version", "--gameDir", "--assetsDir", "--assetIndex", "--uuid", "--accessToken" })
+            if (!chiavi.Contains(chiave)) errori.Add("Manca l'argomento di gioco " + chiave);
         var lwjgl = voci.Where(v => v.Replace('\\', '/').Contains("/org/lwjgl/")).ToList();
         if (lwjgl.Count == 0) errori.Add("Nessuna LWJGL nel classpath.");
         if (voce.EVoltix)
@@ -97,24 +131,26 @@ public static class ProvaInstallazione
         o.WriteLine("Cartella natives:  " + Nascondi(pronto.CartellaNatives));
         var dllNatives = Directory.Exists(pronto.CartellaNatives) ? Directory.GetFiles(pronto.CartellaNatives, "*.dll") : [];
         o.WriteLine("Natives estratte:  " + string.Join(", ", dllNatives.Select(Path.GetFileName)));
+        if (!dllNatives.Any(d => Path.GetFileName(d).Contains("lwjgl", StringComparison.OrdinalIgnoreCase))) errori.Add("Nella cartella natives non c'è la dll di LWJGL.");
         if (voce.EVoltix)
         {
             var jarNatives = Directory.GetFiles(percorsi.Librerie, "lwjgl-platform-*legacyfabric*-natives-windows.jar", SearchOption.AllDirectories).FirstOrDefault();
             if (jarNatives == null) errori.Add("Jar dei natives Legacy Fabric non trovato.");
             else
             {
+                // Ogni .dll del jar di Legacy Fabric deve essere nella cartella natives, identica byte per byte.
                 using var zip = ZipFile.OpenRead(jarNatives);
-                var dentro = zip.Entries.FirstOrDefault(e => e.Name.Equals("lwjgl64.dll", StringComparison.OrdinalIgnoreCase));
-                var fuori = dllNatives.FirstOrDefault(f => Path.GetFileName(f).Equals("lwjgl64.dll", StringComparison.OrdinalIgnoreCase));
-                if (dentro == null || fuori == null) errori.Add("lwjgl64.dll mancante (nel jar o nella cartella natives).");
-                else
+                var dllNelJar = zip.Entries.Where(e => e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (!dllNelJar.Any(e => e.Name.Contains("lwjgl", StringComparison.OrdinalIgnoreCase))) errori.Add("Nel jar dei natives non c'è la dll di LWJGL.");
+                foreach (var dentro in dllNelJar)
                 {
+                    var fuori = Path.Combine(pronto.CartellaNatives, dentro.Name);
+                    if (!File.Exists(fuori)) { errori.Add($"{dentro.Name} non estratta nella cartella natives."); continue; }
                     using var ms = new MemoryStream();
-                    using (var s = dentro.Open()) s.CopyTo(ms);
-                    var uguale = ms.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(fuori));
-                    o.WriteLine($"lwjgl64.dll estratta = quella di Legacy Fabric? {(uguale ? "SÌ" : "NO")}");
-                    if (!uguale) errori.Add("lwjgl64.dll estratta NON è quella di Legacy Fabric.");
+                    using (var st = dentro.Open()) st.CopyTo(ms);
+                    if (!ms.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(fuori))) errori.Add($"{dentro.Name} estratta NON è quella di Legacy Fabric.");
                 }
+                o.WriteLine($"Natives di Legacy Fabric controllate: {dllNelJar.Count} dll identiche al jar.");
             }
         }
 
@@ -125,7 +161,9 @@ public static class ProvaInstallazione
             foreach (var e in errori) o.WriteLine(" - " + e);
             return 1;
         }
-        o.WriteLine("PROVA RIUSCITA: solo LWJGL di Legacy Fabric, natives corrette.");
+        o.WriteLine(voce.EVoltix
+            ? "PROVA RIUSCITA: file integri, solo LWJGL di Legacy Fabric, natives corrette, riga di comando completa."
+            : "PROVA RIUSCITA: file integri, classpath e natives a posto, riga di comando completa.");
 
         if (avvia)
         {
@@ -143,7 +181,7 @@ public static class ProvaInstallazione
 }
 
 /// <summary>Stampa gli indirizzi che rispondono con un errore (utile per capire cosa manca).</summary>
-internal sealed class RegistraErrori(HttpMessageHandler interno, TextWriter o) : DelegatingHandler(interno)
+public sealed class RegistraErrori(HttpMessageHandler interno, TextWriter o) : DelegatingHandler(interno)
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
     {

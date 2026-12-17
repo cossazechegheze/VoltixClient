@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 using CmlLib.Core;
+using CmlLib.Core.Files;
 using CmlLib.Core.Auth;
 using CmlLib.Core.Installers;
 using CmlLib.Core.ProcessBuilder;
@@ -36,6 +38,8 @@ public sealed class GiocoPronto
     public required string PercorsoJava { get; init; }
     public required string CartellaGioco { get; init; }
     public required string CartellaNatives { get; init; }
+    /// <summary>Tutti i file della versione (per i controlli di integrità).</summary>
+    public IReadOnlyList<GameFile> File { get; init; } = [];
 }
 
 /// <summary>
@@ -114,7 +118,9 @@ public sealed class Lanciatore
                 throw new FileNotFoundException("Manca il profilo di Legacy Fabric e non c'è Internet.", riserva);
             json = await File.ReadAllTextAsync(riserva, ct);
         }
-        await File.WriteAllTextAsync(file, json, ct);
+        // Scriviamo prima un file temporaneo e poi lo rinominiamo: mai un profilo a metà.
+        await File.WriteAllTextAsync(file + ".tmp", json, ct);
+        File.Move(file + ".tmp", file, true);
         _log?.Info($"Profilo {id} pronto.");
     }
 
@@ -142,25 +148,50 @@ public sealed class Lanciatore
         progresso?.Report(new Avanzamento("prepara", 100));
 
         // ---------- 2) DOWNLOAD ----------
-        var launcher = new MinecraftLauncher(MinecraftLauncherParameters.CreateDefault(percorso, _http));
-        if (launcher.GameInstaller is GameInstallerBase installatore)
-        {
-            // Con "ripara" ricontrolliamo ogni file con il suo codice di controllo (SHA-1).
-            installatore.CheckFileChecksum = true;
-            installatore.CheckFileSize = true;
-        }
+        // Il nostro installatore: scarica in un file temporaneo, controlla e solo dopo rinomina.
+        var parametri = MinecraftLauncherParameters.CreateDefault(percorso, _http);
+        parametri.GameInstaller = new InstallatoreSicuro(_http);
+        var launcher = new MinecraftLauncher(parametri);
 
         progresso?.Report(new Avanzamento("download", 0, null, "Controllo dei file"));
         var versione = await launcher.GetVersionAsync(voce.IdMinecraft, ct);
         versione = TogliLibrerieDoppie(versione, _log);
+        if (voce.EVoltix) versione = await CorreggiLibrerieFabricAsync(versione, ripara, ct);
+
+        // Prima di tutto togliamo i file rovinati (vuoti, troncati, zip che non si aprono):
+        // CmlLib altrimenti li considera "già scaricati" se non hanno un'impronta.
+        var file = await ElencoFileAsync(launcher, versione, ct);
+        var tolti = 0;
+        foreach (var f in file)
+        {
+            if (string.IsNullOrEmpty(f.Path)) continue;
+            // Con "ripara" ricalcoliamo anche le impronte SHA-1 qui (oltre al controllo di CmlLib).
+            if (Scaricamenti.Controlla(f.Path, f.Size, f.Hash, ripara, out var motivo) == StatoFile.Rovinato)
+            {
+                _log?.Avviso($"File rovinato, lo riscarico: {f.Path} ({motivo})");
+                Scaricamenti.TryDelete(f.Path);
+                tolti++;
+            }
+        }
+        if (tolti > 0) _log?.Info($"Tolti {tolti} file rovinati.");
+        if (ripara) PulisciNatives(percorso, versione);
 
         var limitatore = new LimitatoreProgresso(progresso);
-        await launcher.InstallAsync(
-            versione,
+        await launcher.GameInstaller.Install(
+            file,
             new SyncProgress<InstallerProgressChangedEventArgs>(e => limitatore.File(e)),
             new SyncProgress<ByteProgress>(b => limitatore.Byte(b)),
             ct);
         limitatore.Fine();
+
+        // Controllo finale: tutti i file ci sono e sono integri?
+        var problemi = ControllaFile(file);
+        if (problemi.Count > 0)
+        {
+            var (f, motivo) = problemi[0];
+            foreach (var (pf, pm) in problemi.Take(10)) _log?.Errore($"File non a posto dopo il download: {pf.Path} ({pm}) url={Scaricamenti.PulisciUrl(pf.Url)}");
+            throw new ErroreDownload($"{problemi.Count} file non a posto dopo il download ({motivo})", f.Url ?? "", f.Path ?? "", null, "verifica");
+        }
 
         // ---------- 3) JAVA ----------
         progresso?.Report(new Avanzamento("java", 0, null, "Controllo di Java"));
@@ -198,7 +229,15 @@ public sealed class Lanciatore
             GameLauncherVersion = Costanti.VersioneTesto,
             ExtraJvmArguments = jvm,
         };
-        var processo = launcher.BuildProcess(versione, opz);
+        Process processo;
+        try { processo = launcher.BuildProcess(versione, opz); }
+        catch (Exception ex) when (ex.GetType().Name.Contains("Zip") || ex is InvalidDataException)
+        {
+            // I natives non si estraggono: cancelliamo i loro jar così il prossimo avvio li riscarica.
+            foreach (var f in file.Where(f => f.Path != null && f.Path.Contains("natives", StringComparison.OrdinalIgnoreCase)))
+                Scaricamenti.TryDelete(f.Path!);
+            throw new ErroreDownload("i natives non si estraggono: " + ex.Message, "", percorso.GetNativePath(versione.Id), null, "nativi", ex);
+        }
         processo.StartInfo.WorkingDirectory = percorso.BasePath;
         processo.StartInfo.UseShellExecute = false;
         processo.StartInfo.RedirectStandardOutput = false;
@@ -213,7 +252,157 @@ public sealed class Lanciatore
             PercorsoJava = java,
             CartellaGioco = percorso.BasePath,
             CartellaNatives = percorso.GetNativePath(versione.Id),
+            File = file,
         };
+    }
+
+    /// <summary>Tutti i file della versione e delle versioni "genitore" (come fa CmlLib in InstallAsync).</summary>
+    public static async Task<List<GameFile>> ElencoFileAsync(MinecraftLauncher launcher, IVersion versione, CancellationToken ct)
+    {
+        var tutti = new List<GameFile>();
+        foreach (var v in versione.EnumerateToParent())
+            tutti.AddRange(await launcher.ExtractFiles(v, ct));
+        return tutti;
+    }
+
+    /// <summary>Controlla che ogni file ci sia e sia integro (dimensione; zip che si apre se non c'è impronta).</summary>
+    public static List<(GameFile File, string Motivo)> ControllaFile(IEnumerable<GameFile> file, bool controllaImpronte = false)
+    {
+        var problemi = new List<(GameFile, string)>();
+        foreach (var f in file)
+        {
+            if (string.IsNullOrEmpty(f.Path) || string.IsNullOrEmpty(f.Url)) continue;
+            if (Scaricamenti.Controlla(f.Path, f.Size, f.Hash, controllaImpronte, out var motivo) != StatoFile.Ok)
+                problemi.Add((f, motivo ?? "?"));
+        }
+        return problemi;
+    }
+
+    private void PulisciNatives(MinecraftPath percorso, IVersion versione)
+    {
+        try
+        {
+            var cartella = percorso.GetNativePath(versione.Id);
+            if (Directory.Exists(cartella)) Directory.Delete(cartella, true);
+        }
+        catch (Exception ex) { _log?.Avviso($"Cartella natives non cancellabile: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// PROBLEMA (errore 404 della 2.0.2): nel profilo di Legacy Fabric la libreria dei natives di LWJGL
+    /// ("lwjgl-platform", con "natives") ha l'indirizzo del suo server in "url". CmlLib 4.1.0 però,
+    /// quando c'è "natives", ignora "url" (JsonLibraryParser) e la chiede a libraries.minecraft.net,
+    /// che risponde 404 ("The specified blob does not exist"). Inoltre le librerie di Fabric non hanno
+    /// l'impronta SHA-1 nel profilo.
+    /// SOLUZIONE: leggiamo "url" dal profilo e diciamo a CmlLib l'indirizzo giusto dei natives
+    /// (https://maven.legacyfabric.net/…-natives-windows.jar). Le impronte SHA-1 le prendiamo dai
+    /// file ".sha1" ufficiali dei server maven (le teniamo in voltix-impronte.json).
+    /// </summary>
+    public async Task<IVersion> CorreggiLibrerieFabricAsync(IVersion versione, bool aggiorna, CancellationToken ct)
+    {
+        var fileProfilo = Path.Combine(_percorsi.Versioni, versione.Id, versione.Id + ".json");
+        if (!File.Exists(fileProfilo)) return versione;
+        var indirizzi = IndirizziLibrerie(await File.ReadAllTextAsync(fileProfilo, ct));
+
+        // Impronte: dalla copia salvata, altrimenti dai file .sha1 dei server maven.
+        var fileImpronte = Path.Combine(_percorsi.Versioni, versione.Id, "voltix-impronte.json");
+        var impronte = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!aggiorna && File.Exists(fileImpronte))
+        {
+            try
+            {
+                foreach (var (k, v) in JsonNode.Parse(await File.ReadAllTextAsync(fileImpronte, ct))?.AsObject() ?? [])
+                    if (Scaricamenti.ImprontaValida(v?.GetValue<string>()) is { } h) impronte[k] = h;
+            }
+            catch (Exception) { impronte.Clear(); }
+        }
+        var daFare = UrlLibrerieSenzaImpronta(versione, indirizzi).Where(u => !impronte.ContainsKey(u)).ToList();
+        var nuove = 0;
+        foreach (var url in daFare)
+        {
+            try
+            {
+                var testo = (await _http.GetStringAsync(url + ".sha1", ct)).Trim();
+                if (Scaricamenti.ImprontaValida(testo.Split(' ')[0]) is { } h) { impronte[url] = h.ToLowerInvariant(); nuove++; }
+            }
+            catch (HttpRequestException ex)
+            {
+                _log?.Avviso($"Impronta non disponibile: url={Scaricamenti.PulisciUrl(url)}.sha1 http={(int?)ex.StatusCode} (controllerò che lo zip si apra)");
+            }
+        }
+        if (nuove > 0)
+        {
+            var obj = new JsonObject();
+            foreach (var (k, v) in impronte) obj[k] = v;
+            await File.WriteAllTextAsync(fileImpronte, obj.ToJsonString(), ct);
+        }
+        return ApplicaIndirizzi(versione, indirizzi, impronte);
+    }
+
+    /// <summary>Dal profilo JSON: nome della libreria → indirizzo del suo server maven ("url").</summary>
+    public static Dictionary<string, string> IndirizziLibrerie(string jsonProfilo)
+    {
+        var mappa = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var l in JsonNode.Parse(jsonProfilo)?["libraries"]?.AsArray() ?? [])
+        {
+            if (l?["name"]?.GetValue<string>() is { } nome && l["url"]?.GetValue<string>() is { Length: > 0 } url)
+                mappa[nome] = url.EndsWith('/') ? url : url + "/";
+        }
+        return mappa;
+    }
+
+    /// <summary>Percorso maven: gruppo/artefatto/versione/artefatto-versione[-classificatore].jar</summary>
+    public static string PercorsoMaven(string nome, string? classificatore = null)
+    {
+        var p = nome.Split(':');
+        if (p.Length < 3) return nome;
+        var file = $"{p[1]}-{p[2]}" + (string.IsNullOrEmpty(classificatore) ? "" : "-" + classificatore) + ".jar";
+        return $"{p[0].Replace('.', '/')}/{p[1]}/{p[2]}/{file}";
+    }
+
+    private static IEnumerable<string> UrlLibrerieSenzaImpronta(IVersion versione, Dictionary<string, string> indirizzi)
+    {
+        foreach (var lib in versione.Libraries)
+        {
+            if (!indirizzi.TryGetValue(lib.Name, out var server)) continue;
+            if (lib.Natives is { Count: > 0 } natives)
+            {
+                foreach (var c in natives.Values.SelectMany(Classificatori)) yield return server + PercorsoMaven(lib.Name, c);
+            }
+            else if (lib.Artifact != null && Scaricamenti.ImprontaValida(lib.Artifact.GetSha1()) == null)
+                yield return server + PercorsoMaven(lib.Name);
+        }
+    }
+
+    // "natives-windows-${arch}" → natives-windows-64 e natives-windows-32
+    private static IEnumerable<string> Classificatori(string c) =>
+        c.Contains("${arch}") ? [c.Replace("${arch}", "64"), c.Replace("${arch}", "32")] : [c];
+
+    /// <summary>Mette gli indirizzi giusti dei natives e le impronte SHA-1 nelle librerie della versione.</summary>
+    public static IVersion ApplicaIndirizzi(IVersion versione, IReadOnlyDictionary<string, string> indirizzi, IReadOnlyDictionary<string, string> impronte)
+    {
+        var v = versione as MinecraftVersion ?? versione.ToMutableVersion();
+        for (var i = 0; i < v.LibraryList.Count; i++)
+        {
+            var lib = v.LibraryList[i];
+            if (!indirizzi.TryGetValue(lib.Name, out var server)) continue;
+            if (lib.Natives is { Count: > 0 } natives && lib.Classifiers == null)
+            {
+                var classificatori = new Dictionary<string, MFileMetadata>(StringComparer.Ordinal);
+                foreach (var c in natives.Values.SelectMany(Classificatori))
+                {
+                    var url = server + PercorsoMaven(lib.Name, c);
+                    classificatori[c] = new MFileMetadata { Url = url, Sha1 = impronte.GetValueOrDefault(url) };
+                }
+                v.LibraryList[i] = lib with { Classifiers = classificatori };
+            }
+            else if (lib.Artifact != null && Scaricamenti.ImprontaValida(lib.Artifact.GetSha1()) == null
+                     && impronte.TryGetValue(server + PercorsoMaven(lib.Name), out var h))
+            {
+                v.LibraryList[i] = lib with { Artifact = lib.Artifact with { Sha1 = h } };
+            }
+        }
+        return v;
     }
 
     /// <summary>
@@ -240,10 +429,21 @@ public sealed class Lanciatore
         var chiaviFiglia = figlia.LibraryList.Select(ChiaveLibreria).ToHashSet(StringComparer.Ordinal);
 
         var genitore = versione.ParentVersion.ToMutableVersion();
-        var prima = genitore.LibraryList.Count;
+        var tolteLib = genitore.LibraryList.Where(l => chiaviFiglia.Contains(ChiaveLibreria(l))).ToList();
         genitore.LibraryList = genitore.LibraryList.Where(l => !chiaviFiglia.Contains(ChiaveLibreria(l))).ToList();
-        var tolte = prima - genitore.LibraryList.Count;
-        if (tolte > 0) log?.Info($"Tolte {tolte} librerie doppie dalla versione {genitore.Id}.");
+        var tolte = tolteLib.Count;
+        if (tolte > 0) log?.Info($"Tolte {tolte} librerie doppie dalla versione {genitore.Id}: {string.Join(", ", tolteLib.Select(l => l.Name))}.");
+
+        // PROBLEMA 2: la 1.8.9 ha gli argomenti del gioco nel vecchio formato "minecraftArguments"
+        // (--username, --version, --gameDir, --accessToken…). Il profilo di Legacy Fabric non ne ha:
+        // come nel launcher ufficiale, allora valgono quelli del genitore. CmlLib 4.1.0 invece non
+        // passa i "minecraftArguments" del genitore alla figlia (JsonVersion: _gameArgsForBase vuoto):
+        // il gioco partirebbe senza --accessToken e --version. Li copiamo noi.
+        if (figlia.GetGameArguments(false).Count == 0 && genitore.GameArgumentsForBaseVersion.Count == 0 && genitore.GameArguments.Count > 0)
+        {
+            genitore.GameArgumentsForBaseVersion = [.. genitore.GameArguments];
+            log?.Info($"Argomenti di gioco presi dalla versione {genitore.Id} ({genitore.GameArguments.Count}).");
+        }
 
         figlia.ParentVersion = genitore;
         return figlia;

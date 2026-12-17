@@ -8,10 +8,20 @@ using VoltixClient.Core.Accesso;
 namespace VoltixClient.Core;
 
 /// <summary>Errore restituito dal server Voltix (con il messaggio in italiano del server).</summary>
-public sealed class ErroreVoltix(int stato, string codice, string messaggio) : Exception(messaggio)
+public sealed class ErroreVoltix(int stato, string codice, string messaggio, string? percorso = null, string? dettaglio = null) : Exception(messaggio)
 {
     public int Stato { get; } = stato;
     public string Codice { get; } = codice;
+    /// <summary>Quale indirizzo del server (es. /v1/auth/verifica), senza dati.</summary>
+    public string? Percorso { get; } = percorso;
+    /// <summary>Dettaglio tecnico del server (es. "firma_profilo", "mojang_http_403").</summary>
+    public string? Dettaglio { get; } = dettaglio;
+    /// <summary>In quale passo dell'accesso è successo (sfida, certificato, profilo, verifica…).</summary>
+    public string? Passo { get; set; }
+
+    /// <summary>Riga per il log: niente token, niente UUID.</summary>
+    public string PerLog() =>
+        $"passo={Passo ?? "-"} endpoint={Percorso ?? "-"} http={Stato} codice={Codice}" + (Dettaglio != null ? $" dettaglio={Dettaglio}" : "");
 }
 
 /// <summary>
@@ -43,8 +53,13 @@ public sealed class ServerVoltix
     public string? Uuid => _uuid;
 
     /// <summary>
-    /// Entra nel server Voltix:
-    /// 1) /v1/auth/inizia → serverId   2) join su Mojang (il token va solo lì)   3) /v1/auth/verifica → token Voltix.
+    /// Entra nel server Voltix (dalla 2.0.3, con le FIRME di Mojang):
+    /// 1) /v1/auth/inizia → serverId (la "sfida")
+    /// 2) certificato del giocatore da Mojang (il token va SOLO a Mojang) + profilo pubblico firmato
+    /// 3) firmiamo la sfida con la chiave privata (che resta qui) e mandiamo a /v1/auth/verifica
+    ///    solo chiave pubblica e firme. Il server le controlla con le chiavi pubbliche di Mojang.
+    /// Perché non più "join + hasJoined": Mojang risponde 403 alle richieste dei server Cloudflare.
+    /// Se il certificato non si può avere, proviamo comunque il metodo vecchio.
     /// Se abbiamo già un token Voltix salvato (cifrato) per questo UUID e non è scaduto, usiamo quello.
     /// </summary>
     public async Task AccediAsync(string nome, string uuid, string tokenMinecraft, CancellationToken ct)
@@ -53,16 +68,70 @@ public sealed class ServerVoltix
         uuid = uuid.Replace("-", "").ToLowerInvariant();
         if (CaricaTokenSalvato(uuid)) { _uuid = uuid; return; }
 
-        var inizio = await ChiamaAsync(HttpMethod.Post, "/v1/auth/inizia", new JsonObject { ["nome"] = nome }, false, ct);
-        var serverId = inizio?["serverId"]?.GetValue<string>() ?? throw new ErroreVoltix(500, "risposta", "Risposta strana dal server Voltix.");
+        var serverId = await SfidaAsync(nome, ct);
+        JsonNode? verifica;
+        CertificatoGiocatore? certificato = null;
+        try
+        {
+            try { certificato = await _mojang.CertificatoAsync(tokenMinecraft, ct); }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or System.Security.Cryptography.CryptographicException or FormatException)
+            {
+                _log?.Avviso($"Voltix: certificato Mojang non disponibile ({Sanificatore.Pulisci(ex.Message)}): provo il metodo vecchio.");
+            }
 
-        await _mojang.JoinAsync(tokenMinecraft, uuid, serverId, ct);
+            if (certificato != null)
+            {
+                (string Valore, string Firma) profilo;
+                try { profilo = await _mojang.ProfiloFirmatoAsync(uuid, ct); }
+                catch (Exception ex) when (ex is HttpRequestException or InvalidDataException)
+                {
+                    throw new ErroreVoltix(0, "profilo_mojang", "Non riesco a leggere il tuo profilo da Mojang. Riprova tra poco.", "sessionserver/profile", Sanificatore.Pulisci(ex.Message)) { Passo = "profilo" };
+                }
+                var corpo = new JsonObject
+                {
+                    ["nome"] = nome,
+                    ["serverId"] = serverId,
+                    ["uuid"] = uuid,
+                    ["chiavePubblica"] = Convert.ToBase64String(certificato.ChiavePubblicaDer),
+                    ["scadenzaChiave"] = certificato.ScadenzaMs,
+                    ["firmaMojang"] = certificato.FirmaMojang,
+                    ["firmaSfida"] = certificato.FirmaSfida(serverId, uuid),
+                    ["textures"] = new JsonObject { ["valore"] = profilo.Valore, ["firma"] = profilo.Firma },
+                };
+                verifica = await ChiamaPassoAsync("verifica (firme)", HttpMethod.Post, "/v1/auth/verifica", corpo, ct);
+            }
+            else
+            {
+                try { await _mojang.JoinAsync(tokenMinecraft, uuid, serverId, ct); }
+                catch (HttpRequestException ex)
+                {
+                    throw new ErroreVoltix((int?)ex.StatusCode ?? 0, "join_mojang", "Mojang non ha accettato l'accesso al server Voltix.", "sessionserver/join") { Passo = "join" };
+                }
+                verifica = await ChiamaPassoAsync("hasJoined", HttpMethod.Post, "/v1/auth/verifica", new JsonObject { ["nome"] = nome, ["serverId"] = serverId }, ct);
+            }
+        }
+        finally { certificato?.Dispose(); }
 
-        var verifica = await ChiamaAsync(HttpMethod.Post, "/v1/auth/verifica", new JsonObject { ["nome"] = nome, ["serverId"] = serverId }, false, ct);
-        _token = verifica?["token"]?.GetValue<string>() ?? throw new ErroreVoltix(500, "risposta", "Risposta strana dal server Voltix.");
+        _token = verifica?["token"]?.GetValue<string>() ?? throw new ErroreVoltix(500, "risposta", "Risposta strana dal server Voltix.", "/v1/auth/verifica") { Passo = "registrazione" };
         _uuid = uuid;
         SalvaToken(uuid, _token);
-        _log?.Info("Collegato al server Voltix.");
+        _log?.Info($"Collegato al server Voltix ({verifica?["metodo"]?.GetValue<string>() ?? "hasJoined"}).");
+    }
+
+    private async Task<string> SfidaAsync(string nome, CancellationToken ct)
+    {
+        var inizio = await ChiamaPassoAsync("sfida", HttpMethod.Post, "/v1/auth/inizia", new JsonObject { ["nome"] = nome }, ct);
+        return inizio?["serverId"]?.GetValue<string>() ?? throw new ErroreVoltix(500, "risposta", "Risposta strana dal server Voltix.", "/v1/auth/inizia") { Passo = "sfida" };
+    }
+
+    private async Task<JsonNode?> ChiamaPassoAsync(string passo, HttpMethod metodo, string percorso, JsonNode corpo, CancellationToken ct)
+    {
+        try { return await ChiamaAsync(metodo, percorso, corpo, false, ct); }
+        catch (ErroreVoltix e) { e.Passo ??= passo; throw; }
+        catch (HttpRequestException e)
+        {
+            throw new ErroreVoltix((int?)e.StatusCode ?? 0, "rete", "Il server Voltix non risponde.", percorso, Sanificatore.Pulisci(e.Message)) { Passo = passo };
+        }
     }
 
     public void Esci()
@@ -126,7 +195,7 @@ public sealed class ServerVoltix
     private async Task<JsonNode?> ChiamaAsync(HttpMethod metodo, string percorso, JsonNode? corpo, bool protetta, CancellationToken ct, string? idToken = null)
     {
         if (Spento) throw new ErroreVoltix(403, "online_spente", "Le funzioni online di Voltix sono spente (Impostazioni).");
-        if (protetta && _token == null) throw new ErroreVoltix(401, "non_collegato", "Non sei collegato a Voltix.");
+        if (protetta && _token == null) throw new ErroreVoltix(401, "non_collegato", "Non sei collegato a Voltix.", percorso);
         using var r = new HttpRequestMessage(metodo, Base + percorso);
         if (protetta) r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
         if (idToken != null) r.Headers.TryAddWithoutValidation("X-Voltix-Id", idToken);
@@ -136,19 +205,21 @@ public sealed class ServerVoltix
         if (!risposta.IsSuccessStatusCode)
         {
             string codice = "errore", messaggio = "Il server Voltix ha dato un errore.";
+            string? dettaglio = null;
             try
             {
                 var j = JsonNode.Parse(testo);
                 codice = j?["errore"]?.GetValue<string>() ?? codice;
                 messaggio = j?["messaggio"]?.GetValue<string>() ?? messaggio;
+                dettaglio = j?["dettaglio"]?.GetValue<string>();
             }
-            catch (JsonException) { }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
             if (risposta.StatusCode == HttpStatusCode.Unauthorized && protetta && _uuid != null)
             {
                 // Token Voltix scaduto o non valido: lo dimentichiamo, al prossimo accesso ne chiediamo uno nuovo.
                 Dimentica(_uuid);
             }
-            throw new ErroreVoltix((int)risposta.StatusCode, codice, messaggio);
+            throw new ErroreVoltix((int)risposta.StatusCode, codice, messaggio, percorso.Split('?')[0], dettaglio);
         }
         return string.IsNullOrWhiteSpace(testo) ? null : JsonNode.Parse(testo);
     }

@@ -251,7 +251,7 @@ describe("statistiche", () => {
     expect(dati.versioniLauncher).toContainEqual({ versione: "9.9.1", utenti: 2 });
     expect(dati.versioniLauncher).toContainEqual({ versione: "9.9.0", utenti: 1 });
     expect(dati.versioniLauncher.some((v: any) => v.versione === null)).toBe(false);
-    expect(dati.server).toEqual({ versione: "2.0.1", database: "ok" });
+    expect(dati.server).toEqual({ versione: "2.0.3", database: "ok" });
   });
 });
 

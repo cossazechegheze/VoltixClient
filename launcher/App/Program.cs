@@ -27,6 +27,27 @@ internal static class Program
     {
         // 0) Modalità di prova: "--autoverifica [rapporto.txt]" controlla salvataggi e file del programma
         //    con dati finti, senza finestre, ed esce con 0 (tutto ok) o 1 (errore). La usa GitHub Actions.
+        // 0b) "--prova-installazione <cartella> [rapporto.txt]": scarica e prepara Voltix Edition e Vanilla
+        //     in quella cartella (senza account, sessione finta), controlla impronte, classpath, natives e
+        //     riga di comando. NON avvia il gioco. Esce con 0 (tutto ok) o 1. La usa GitHub Actions.
+        var iInst = Array.FindIndex(args, a => a.Equals("--prova-installazione", StringComparison.OrdinalIgnoreCase));
+        if (iInst >= 0 && iInst + 1 < args.Length)
+        {
+            var cartella = args[iInst + 1];
+            var rapporto = iInst + 2 < args.Length ? args[iInst + 2] : null;
+            var codice = Task.Run(async () =>
+            {
+                var testo = new StringWriter();
+                int c;
+                try { c = await VoltixClient.Core.ProvaInstallazione.EseguiTutteAsync(cartella, TextWriter.Synchronized(testo)); }
+                catch (Exception ex) { testo.WriteLine("ERRORE: " + ex); c = 1; }
+                if (rapporto != null) File.WriteAllText(rapporto, testo.ToString());
+                return c;
+            }).GetAwaiter().GetResult();
+            Environment.Exit(codice);
+            return;
+        }
+
         var iProva = Array.FindIndex(args, a => a.Equals("--autoverifica", StringComparison.OrdinalIgnoreCase));
         if (iProva >= 0)
         {

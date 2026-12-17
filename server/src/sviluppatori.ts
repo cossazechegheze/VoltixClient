@@ -14,7 +14,7 @@ import type { Ambiente, Sviluppatore } from "./tipi";
 import { ErroreVoltix, json, leggiCorpo } from "./risposte";
 import { normalizzaEmail, verificaIdToken } from "./microsoft";
 
-export const VERSIONE_SERVER = "2.0.1";
+export const VERSIONE_SERVER = "2.0.3";
 const CINQUE_MINUTI = 5 * 60 * 1000;
 
 function nonDeveloper(): ErroreVoltix {

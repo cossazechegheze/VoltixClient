@@ -7,7 +7,7 @@
 // e controlla che ci sia SOLO la LWJGL di Legacy Fabric.
 //
 // Uso:  dotnet ProvaAvvio.dll <cartellaDati> [--solo-installa] [--avvia] [--versione voltix-1.8.9]
-using VoltixClient.Prova;
+using VoltixClient.Core;
 
 if (args.Length == 0 || args[0].StartsWith("--"))
 {

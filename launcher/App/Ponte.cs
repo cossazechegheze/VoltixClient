@@ -101,8 +101,16 @@ public sealed partial class Ponte
         try
         {
             if (!_azioni.TryGetValue(azione, out var gestore)) throw new ErroreUtente("Azione sconosciuta.");
+            JsonNode? risultato;
+            try { risultato = await gestore(dati); }
+            catch (ErroreVoltix ev) when (ev.Codice == "non_collegato")
+            {
+                // Non eravamo collegati a Voltix: proviamo a ricollegarci e, se va, riproviamo una volta.
+                if (!await RiprovaCollegamentoAsync()) throw;
+                risultato = await gestore(dati);
+            }
             risposta["ok"] = true;
-            risposta["risultato"] = await gestore(dati);
+            risposta["risultato"] = risultato;
         }
         catch (Exception ex)
         {
@@ -111,7 +119,8 @@ public sealed partial class Ponte
             if (ex is ErroreVoltix ev) risposta["codice"] = ev.Codice;
             if (ex is ErroreUtente eu && eu.Codice != null) risposta["codice"] = eu.Codice;
             if (ex is ErroreUtente { Extra: not null } eux) risposta["extra"] = eux.Extra.DeepClone();
-            if (ex is not ErroreUtente) _log.Errore($"Azione {azione} non riuscita", ex);
+            if (ex is ErroreVoltix evx) _log.Errore($"Azione {azione} non riuscita ({evx.Message}) {evx.PerLog()}");
+            else if (ex is not ErroreUtente) _log.Errore($"Azione {azione} non riuscita", ex);
         }
         Manda(risposta);
     }
@@ -205,6 +214,7 @@ public sealed partial class Ponte
         _azioni["gioco.apriCartella"] = d => Fatto(() => Collegamenti.ApriCartella(_percorsi.Istanza(Voce(Testo(d, "versione")).Tipo)));
         _azioni["versioni.elenco"] = _ => Task.FromResult<JsonNode?>(ElencoVersioni());
         _azioni["versioni.ripara"] = d => RiparaAsync(Testo(d, "versione"));
+        _azioni["versioni.riparaTutto"] = _ => RiparaTuttoAsync();
         _azioni["mod.elenco"] = _ => Task.FromResult<JsonNode?>(ElencoMod());
         RegistraAzioniDeveloper();
         _azioni["mod.imposta"] = d => Fatto(() => Moduli().Imposta(Testo(d, "id"), d?["attivo"]?.GetValue<bool>() ?? false));
@@ -524,10 +534,24 @@ public sealed partial class Ponte
         }
         catch (Exception ex)
         {
-            _log.Avviso($"Server Voltix non raggiungibile: {ex.GetType().Name}");
+            _log.Avviso(ex is ErroreVoltix ev
+                ? $"Collegamento a Voltix non riuscito: {ev.PerLog()} messaggio={ev.Message}"
+                : $"Collegamento a Voltix non riuscito: {ex.GetType().Name}: {ex.Message}");
             MandaEvento("voltix", new JsonObject { ["collegato"] = false });
             return new JsonObject { ["collegato"] = false };
         }
+    }
+
+    private DateTime _ultimoTentativoVoltix = DateTime.MinValue;
+
+    /// <summary>Riprova a collegarsi a Voltix (al massimo una volta ogni 30 secondi).</summary>
+    private async Task<bool> RiprovaCollegamentoAsync()
+    {
+        if (_attivo == null || _voltix.Spento || _voltix.Collegato) return _voltix.Collegato;
+        if (DateTime.UtcNow - _ultimoTentativoVoltix < TimeSpan.FromSeconds(30)) return false;
+        _ultimoTentativoVoltix = DateTime.UtcNow;
+        await CollegaVoltixAsync();
+        return _voltix.Collegato;
     }
 
     private void AvviaPresenza()
@@ -629,10 +653,9 @@ public sealed partial class Ponte
             {
                 pronto = await Task.Run(() => _lanciatore.PreparaAsync(voce, opzioni, Progresso("gioco"), Ct));
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (EErroreFile(ex))
             {
-                _log.Errore("Download non riuscito", ex);
-                throw new ErroreUtente("Download non riuscito: controlla la connessione a Internet e riprova.");
+                throw ErroreGioco(ex, $"Preparazione di {voce.Nome}");
             }
 
             pronto.Processo.EnableRaisingEvents = true;
@@ -713,11 +736,24 @@ public sealed partial class Ponte
             _log.Info($"Versione {voce.Nome} riparata.");
             return ElencoVersioni();
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (EErroreFile(ex))
         {
-            throw new ErroreUtente("Riparazione non riuscita: controlla la connessione a Internet.");
+            throw ErroreGioco(ex, $"Riparazione di {voce.Nome}");
         }
         finally { _preparazioneInCorso = false; }
+    }
+
+    /// <summary>
+    /// "Ripara installazione" (Impostazioni): per ogni versione ricontrolla TUTTI i file con le
+    /// impronte SHA-1, cancella quelli rovinati e li riscarica, riscarica il profilo di Legacy Fabric
+    /// e le impronte, e rifà la cartella dei natives.
+    /// </summary>
+    private async Task<JsonNode?> RiparaTuttoAsync()
+    {
+        foreach (var v in CatalogoVersioni.Carica(FileVersioni))
+            await RiparaAsync(v.Id);
+        _log.Info("Installazione riparata (tutte le versioni).");
+        return ElencoVersioni();
     }
 
     // ==================================================================

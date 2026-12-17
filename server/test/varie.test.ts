@@ -18,7 +18,7 @@ describe("pagine pubbliche", () => {
   it("stato", async () => {
     const { stato, dati, risposta } = await chiama("GET", "/v1/stato");
     expect(stato).toBe(200);
-    expect(dati).toEqual({ ok: true, versione: "2.0.1" });
+    expect(dati).toEqual({ ok: true, versione: "2.0.3" });
     expect(risposta.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
   });
 
