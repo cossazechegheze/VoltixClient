@@ -58,6 +58,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Le date dentro il jar (fisse, 1980) vengono scritte nell'ora locale del PC che costruisce.
+      # Con lo stesso fuso orario del PC delle prove con input veri il jar è identico byte per byte.
+      - name: Fuso orario come il PC delle prove (W. Europe)
+        shell: pwsh
+        run: tzutil /s "W. Europe Standard Time"
+
       - name: Prove del launcher
         run: dotnet test launcher/Test/VoltixClient.Test.csproj -c Release
 
