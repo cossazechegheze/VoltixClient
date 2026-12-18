@@ -34,6 +34,7 @@ public abstract class ModuloHud extends Modulo {
 	public void impostaPosizione(double x, double y) {
 		posX = Math.max(0, Math.min(1, x));
 		posY = Math.max(0, Math.min(1, y));
+		com.voltixclient.sviluppo.Osservatore.evento("posizione " + id() + " " + Math.round(posX * 1000) / 1000.0 + " " + Math.round(posY * 1000) / 1000.0);
 	}
 
 	public void ripristinaPosizione() {

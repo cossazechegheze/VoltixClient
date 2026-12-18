@@ -82,7 +82,7 @@ public class KeystrokesModulo extends ModuloHud {
 
 	private static String nomeTasto(KeyBinding tasto) {
 		int codice = tasto.getCode();
-		if (codice <= 0) {
+		if (codice <= 0 || codice >= Keyboard.KEYBOARD_SIZE) {
 			return "?";
 		}
 		String nome = Keyboard.getKeyName(codice);

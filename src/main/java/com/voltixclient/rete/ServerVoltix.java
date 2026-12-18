@@ -23,13 +23,14 @@ import java.util.concurrent.Executors;
  * Parla con il server Voltix (https://voltix.cossazechegheze.com).
  *
  * COME FACCIAMO A DIMOSTRARE CHI SIAMO, SENZA DARE IL NOSTRO TOKEN A VOLTIX?
- * Usiamo lo stesso trucco dei server Minecraft:
- *  1. chiediamo a Voltix una "sfida" (serverId, un numero a caso);
- *  2. diciamo a MOJANG "sto entrando nel server <serverId>" (questo lo fa
- *     Minecraft stesso, con il suo sistema di sessione: il token va SOLO a Mojang);
- *  3. Voltix chiede a Mojang "questo giocatore è entrato in <serverId>?".
- *     Se Mojang dice sì, Voltix ci dà un suo "biglietto" (token Voltix).
+ *  - Se il gioco è stato aperto dal launcher VoltixClient, il launcher ci passa la SUA sessione
+ *    Voltix (variabile VOLTIX_SESSIONE, stesso account): siamo collegati subito.
+ *  - Altrimenti (o se quella sessione è scaduta) facciamo l'accesso con le FIRME di Mojang
+ *    (vedi FirmeMojang): chiediamo a Voltix una sfida casuale che vale una volta sola, la firmiamo
+ *    con la chiave del certificato del giocatore e Voltix controlla le firme. Il token di
+ *    Minecraft va SOLO a Mojang.
  * Il token Voltix lo teniamo solo in memoria, finché il gioco è aperto.
+ * Se l'accesso non riesce, nel log c'è il passo e il motivo preciso ("Server Voltix: NON collegato...").
  *
  * Tutto succede in un thread a parte, così il gioco non si blocca mai.
  * Se il server non risponde, semplicemente le funzioni online non ci sono.
@@ -119,6 +120,7 @@ public final class ServerVoltix {
 		}
 		long ora = System.currentTimeMillis();
 		if (token == null && !accessoInCorso && ora - ultimoTentativo > 5 * 60 * 1000) {
+			// (dopo un errore nonCollegato() sposta ultimoTentativo per riprovare prima: 30 s, 1, 2, 5 min)
 			ultimoTentativo = ora;
 			accedi();
 		} else if (token != null && ora - ultimaPresenza > OGNI_PRESENZA_MS) {
@@ -126,6 +128,9 @@ public final class ServerVoltix {
 			inBackground(() -> {
 				try {
 					chiama("POST", "/v1/presenza", new JsonObject());
+					// Rileggiamo anche i miei cosmetici: se li cambio dal launcher (es. "Mostra la mia
+					// corona") col gioco aperto, il mio nametag si aggiorna entro 2 minuti.
+					aggiornaMieiCosmetici(chiama("GET", "/v1/cosmetici", null));
 				} catch (IOException e) {
 					// niente internet: riproviamo tra 2 minuti
 				}
@@ -133,69 +138,168 @@ public final class ServerVoltix {
 		}
 	}
 
+	/** Attese tra un tentativo di accesso e l'altro: 30 s, 1 min, 2 min, poi ogni 5 min. */
+	private static final long[] ATTESE_MS = {30_000, 60_000, 120_000, 300_000};
+	private volatile int tentativiFalliti = 0;
+	/** Perché l'ultima chiamata al server Voltix non è andata (es. "HTTP 401 sfida_scaduta"). */
+	private volatile String ultimoErrore = "";
+	/** Il motivo per cui NON siamo collegati (per il log e per le prove), "" se collegati. */
+	private volatile String motivoNonCollegato = "non ancora provato";
+
+	public String motivoNonCollegato() {
+		return collegato() ? "" : motivoNonCollegato;
+	}
+
+	/** Errore di un passo dell'accesso: il passo e il motivo finiscono nel log. */
+	private static final class ErroreAccesso extends Exception {
+		final String passo;
+
+		ErroreAccesso(String passo, String motivo) {
+			super(motivo);
+			this.passo = passo;
+		}
+	}
+
 	private void accedi() {
 		accessoInCorso = true;
 		inBackground(() -> {
+			String passo = "inizio";
 			try {
 				MinecraftClient mc = MinecraftClient.getInstance();
 				GameProfile profilo = mc.getSession().getProfile();
 				JsonObject richiesta = new JsonObject();
 				richiesta.addProperty("nome", profilo.getName());
+				// 1) Il launcher ci ha passato la sua sessione Voltix (stesso account): la usiamo.
+				String dalLauncher = System.getenv("VOLTIX_SESSIONE");
+				if (dalLauncher != null && !dalLauncher.isEmpty() && profilo.getId() != null && !usataSessioneLauncher) {
+					usataSessioneLauncher = true; // una volta sola: se non va, facciamo l'accesso da soli
+					passo = "sessione_launcher";
+					token = dalLauncher;
+					mioUuid = profilo.getId().toString().replace("-", "");
+					JsonObject cosmetici = chiama("GET", "/v1/cosmetici", null);
+					if (cosmetici != null && token != null) {
+						collegatoCon("sessione del launcher", cosmetici);
+						return;
+					}
+					token = null;
+					VoltixClient.LOG.info("Server Voltix: la sessione del launcher non vale più (" + ultimoErrore + "), faccio l'accesso da solo");
+				}
 				if (modalitaProva()) {
 					// SOLO per le prove in sviluppo, e SOLO con il server Voltix sul nostro computer:
 					// il server locale crea un giocatore finto e ci dà subito un token.
 					// Nel gioco di sviluppo l'account non ha un UUID: usiamo quello "offline"
 					// che il gioco stesso dà a questo nome in giocatore singolo.
+					passo = "prova";
 					java.util.UUID id = profilo.getId() != null ? profilo.getId()
 							: java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:" + profilo.getName()).getBytes(StandardCharsets.UTF_8));
 					richiesta.addProperty("uuid", id.toString().replace("-", ""));
 					richiesta.addProperty("developer", true); // nella prova sono un developer finto (per la corona)
 					JsonObject r = chiama("POST", "/v1/prova/registra", richiesta);
+					if (r == null || !r.has("token")) {
+						throw new ErroreAccesso(passo, "registrazione di prova rifiutata (" + ultimoErrore + ")");
+					}
 					token = r.get("token").getAsString();
 					mioUuid = r.get("uuid").getAsString();
 				} else {
+					if (profilo.getId() == null) {
+						throw new ErroreAccesso(passo, "il gioco non ha l'UUID dell'account (sessione offline?)");
+					}
+					// 2) Accesso con le firme di Mojang (vedi FirmeMojang). Il token va solo a Mojang.
+					// La sfida vale UNA volta: se un passo fallisce, il prossimo tentativo ne chiede una nuova.
+					passo = "sfida";
 					JsonObject sfida = chiama("POST", "/v1/auth/inizia", richiesta);
 					if (sfida == null || !sfida.has("serverId")) {
-						return;
+						throw new ErroreAccesso(passo, "il server Voltix non ha dato la sfida (" + ultimoErrore + ")");
 					}
 					String serverId = sfida.get("serverId").getAsString();
 					String uuid = profilo.getId().toString().replace("-", "");
-					JsonObject risposta = null;
+					JsonObject prova;
 					try {
-						// Passo 2 (dalla 2.0.3): firme di Mojang (vedi FirmeMojang). Il token va solo a Mojang.
-						risposta = chiama("POST", "/v1/auth/verifica",
-								FirmeMojang.provaIdentita(mc.getSession().getAccessToken(), uuid, profilo.getName(), serverId));
+						prova = FirmeMojang.provaIdentita(mc.getSession().getAccessToken(), uuid, profilo.getName(), serverId);
+					} catch (FirmeMojang.ErroreMojang e) {
+						throw new ErroreAccesso(e.passo, e.getMessage());
 					} catch (Exception e) {
-						VoltixClient.LOG.info("Server Voltix: firme non disponibili (" + e.getClass().getSimpleName() + ": " + e.getMessage() + "), provo il metodo vecchio");
+						throw new ErroreAccesso("firme_mojang", e.getClass().getSimpleName() + ": " + e.getMessage());
 					}
-					if (risposta == null) {
-						// Metodo vecchio: Minecraft dice a Mojang "sto entrando" e Voltix chiede a Mojang.
-						mc.getSessionService().joinServer(profilo, mc.getSession().getAccessToken(), serverId);
-						richiesta.addProperty("serverId", serverId);
-						risposta = chiama("POST", "/v1/auth/verifica", richiesta);
-					}
+					passo = "verifica";
+					JsonObject risposta = chiama("POST", "/v1/auth/verifica", prova);
 					if (risposta == null || !risposta.has("token")) {
-						return;
+						throw new ErroreAccesso(passo, "il server Voltix ha rifiutato le firme (" + ultimoErrore + ")");
 					}
 					token = risposta.get("token").getAsString();
 					mioUuid = risposta.get("uuid").getAsString();
 				}
-				VoltixClient.LOG.info("Server Voltix: collegato");
-				ultimaPresenza = System.currentTimeMillis();
-				JsonObject cosmetici = chiama("GET", "/v1/cosmetici", null);
-				if (cosmetici != null && cosmetici.has("scelti")) {
-					JsonObject scelti = cosmetici.getAsJsonObject("scelti");
-					mioLogo = !scelti.has("logo") || scelti.get("logo").getAsBoolean();
-					mioMantello = scelti.has("mantello") && scelti.get("mantello").getAsBoolean();
-				}
-				miaCorona = leggiCorona(cosmetici);
+				passo = "cosmetici";
+				collegatoCon("firme di Mojang", chiama("GET", "/v1/cosmetici", null));
+			} catch (ErroreAccesso e) {
+				nonCollegato(e.passo, e.getMessage());
+			} catch (IOException e) {
+				nonCollegato(passo, "rete: " + e.getClass().getSimpleName() + (e.getMessage() != null ? " " + e.getMessage() : ""));
 			} catch (Exception e) {
-				// Nessun account vero (es. sviluppo), niente internet o server spento: pazienza.
-				VoltixClient.LOG.info("Server Voltix non disponibile: " + e.getClass().getSimpleName());
+				nonCollegato(passo, e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : ""));
 			} finally {
 				accessoInCorso = false;
 			}
 		});
+	}
+
+	private volatile boolean usataSessioneLauncher = false;
+
+	private void collegatoCon(String come, JsonObject cosmetici) {
+		tentativiFalliti = 0;
+		motivoNonCollegato = "";
+		VoltixClient.LOG.info("Server Voltix: collegato (" + come + ")");
+		ultimaPresenza = System.currentTimeMillis();
+		aggiornaMieiCosmetici(cosmetici);
+		VoltixClient.LOG.info("Server Voltix: logo " + (mioLogo ? "acceso" : "spento") + ", corona "
+				+ (miaCorona == null ? "no (non developer)" : miaCorona ? "visibile" : "nascosta"));
+	}
+
+	private void aggiornaMieiCosmetici(JsonObject cosmetici) {
+		if (cosmetici == null) {
+			return;
+		}
+		if (cosmetici.has("scelti")) {
+			JsonObject scelti = cosmetici.getAsJsonObject("scelti");
+			mioLogo = !scelti.has("logo") || scelti.get("logo").getAsBoolean();
+			mioMantello = scelti.has("mantello") && scelti.get("mantello").getAsBoolean();
+		}
+		miaCorona = leggiCorona(cosmetici);
+	}
+
+	private void nonCollegato(String passo, String motivo) {
+		token = null;
+		long attesa = ATTESE_MS[Math.min(tentativiFalliti, ATTESE_MS.length - 1)];
+		tentativiFalliti++;
+		motivoNonCollegato = "passo " + passo + ": " + motivo;
+		// Nel log: passo e motivo precisi (mai token). Logo e corona NON ci sono finché non siamo collegati.
+		VoltixClient.LOG.warn("Server Voltix: NON collegato, logo e corona non visibili. Passo \"" + passo + "\": " + motivo
+				+ ". Riprovo tra " + (attesa / 1000) + " secondi.");
+		ultimoTentativo = System.currentTimeMillis() - 5 * 60 * 1000 + attesa;
+		inviaDiagnosi(passo, motivo);
+	}
+
+	/**
+	 * Manda al server Voltix SOLO il passo che non è andato e un codice corto (es. "Mojang HTTP 401"):
+	 * niente nome, niente UUID, niente token. Serve a capire i problemi che succedono sui PC dei giocatori.
+	 */
+	private void inviaDiagnosi(String passo, String motivo) {
+		try {
+			JsonObject d = new JsonObject();
+			d.addProperty("passo", pulisci(passo, 30));
+			d.addProperty("motivo", pulisci(motivo, 80));
+			d.addProperty("versione", VoltixClient.VERSIONE);
+			d.addProperty("java", pulisci(System.getProperty("java.version", "?"), 20));
+			chiama("POST", "/v1/diagnosi", d); // qui token è null: la diagnosi è anonima
+		} catch (Exception ignorato) {
+			// la diagnosi è facoltativa
+		}
+	}
+
+	/** Tiene solo lettere, numeri e pochi simboli (niente nomi o percorsi lunghi). */
+	static String pulisci(String s, int max) {
+		String p = s == null ? "" : s.replaceAll("[^A-Za-z0-9 _:.()/-]", "").replaceAll("[A-Za-z]:/Users/[^ ]*", "<percorso>");
+		return p.length() > max ? p.substring(0, max) : p;
 	}
 
 	/**
@@ -256,6 +360,7 @@ public final class ServerVoltix {
 			token = null; // il biglietto è scaduto: al prossimo giro rifacciamo l'accesso
 		}
 		if (stato < 200 || stato >= 300) {
+			ultimoErrore = "HTTP " + stato + leggiErrore(c);
 			return null;
 		}
 		try (InputStream in = c.getInputStream()) {
@@ -270,9 +375,32 @@ public final class ServerVoltix {
 		}
 	}
 
+	/** Dal corpo di un errore del server prende "errore" e "dettaglio" (es. " sfida_non_valida/sfida_scaduta"). */
+	private static String leggiErrore(HttpURLConnection c) {
+		try (InputStream in = c.getErrorStream()) {
+			if (in == null) {
+				return "";
+			}
+			ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+			byte[] pezzo = new byte[2048];
+			int n;
+			while ((n = in.read(pezzo)) > 0 && buffer.size() < 8192) {
+				buffer.write(pezzo, 0, n);
+			}
+			JsonObject o = new JsonParser().parse(new String(buffer.toByteArray(), StandardCharsets.UTF_8)).getAsJsonObject();
+			String r = o.has("errore") ? " " + o.get("errore").getAsString() : "";
+			if (o.has("dettaglio") && o.get("dettaglio").isJsonPrimitive()) {
+				r += "/" + o.get("dettaglio").getAsString();
+			}
+			return pulisci(r, 80);
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
 	/** Modalità prova: solo se avviato con -Dvoltix.prova e con il server Voltix sul nostro PC. */
 	public static boolean modalitaProva() {
-		return !System.getProperty("voltix.prova", "").isEmpty()
+		return (!System.getProperty("voltix.prova", "").isEmpty() || !System.getProperty("voltix.osserva", "").isEmpty())
 				&& (INDIRIZZO.startsWith("http://127.0.0.1:") || INDIRIZZO.startsWith("http://localhost:"));
 	}
 

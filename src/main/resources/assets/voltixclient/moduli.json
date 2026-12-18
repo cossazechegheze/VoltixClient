@@ -135,6 +135,13 @@
       "descrizione": "Tieni premuto Alt sinistro per guardarti intorno senza girarti."
     },
     {
+      "id": "hurt_cam",
+      "nome": "Hurt Cam",
+      "categoria": "VISUALI",
+      "attivo": false,
+      "descrizione": "Quanto si inclina la visuale quando vieni colpito (0% = niente). Bloccata su Hypixel."
+    },
+    {
       "id": "colore_colpo",
       "nome": "Hit Color",
       "categoria": "VISUALI",

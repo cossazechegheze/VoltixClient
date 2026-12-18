@@ -75,11 +75,12 @@ function mostraErroreConCodice(e) {
 }
 
 // ---------------------------------------------------------------------------
-// Aggiornamenti: avviso con note, "Scarica e installa" o "Più tardi"
+// Aggiornamenti: avviso con note, "Aggiorna" o "Più tardi" (le beta, solo per i developer, hanno l'etichetta "Versione beta")
 // ---------------------------------------------------------------------------
 function apriAggiornamento(d) {
   S.aggiornamento = d;
   $("#aggTitolo").textContent = t("agg.titolo", d.versione);
+  $("#aggBeta").classList.toggle("nascosto", !d.beta);
   $("#aggData").textContent = t("agg.pubblicata", d.data || "—", d.attuale || S.versioneApp);
   $("#aggNote").textContent = (d.note || "").trim() || t("agg.senzaNote");
   $("#aggAvanzamento").classList.add("nascosto");
@@ -795,7 +796,7 @@ function preparaImpostazioni() {
     const b = $("#controllaAggiornamenti"); b.disabled = true;
     try {
       const r = await prova("aggiornamenti.controlla");
-      let testo = r && r.disponibile ? t("agg.disponibile", r.versione) : (r && r.bloccato ? t("agg.bloccato") : t("agg.nessuno"));
+      let testo = r && r.disponibile ? t("agg.disponibile", r.versione) + (r.beta ? " (" + t("agg.beta") + ")" : "") : (r && r.bloccato ? t("agg.bloccato") : t("agg.nessuno"));
       if (r && r.dallaCache) testo += " " + t("agg.cache");
       $("#descrAggiornamenti").textContent = t("agg.attuale", S.versioneApp) + " · " + testo;
       if (r && r.disponibile) apriAggiornamento(r); else notifica(testo, "info");

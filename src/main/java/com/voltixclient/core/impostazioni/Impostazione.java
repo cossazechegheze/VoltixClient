@@ -39,6 +39,9 @@ public abstract class Impostazione<T> {
 	}
 
 	public void imposta(T nuovo) {
+		if (com.voltixclient.sviluppo.Osservatore.ATTIVO && nuovo != null && !nuovo.equals(valore)) {
+			com.voltixclient.sviluppo.Osservatore.evento("imp " + id() + " = " + nuovo);
+		}
 		this.valore = nuovo;
 	}
 

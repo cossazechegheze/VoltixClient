@@ -1,6 +1,6 @@
 # Informativa sulla privacy di VoltixClient
 
-Ultimo aggiornamento: 17 dicembre 2026 · versione 2.0.3
+Ultimo aggiornamento: 18 dicembre 2026 · versione 2.0.4
 
 VoltixClient è un progetto open source gratuito (licenza MIT). Questa pagina spiega, in parole
 semplici, quali dati passano da dove.
@@ -37,6 +37,12 @@ chiave **pubblica**, le firme di Mojang e il tuo profilo pubblico (UUID e nome).
 va solo a Mojang e la chiave privata resta sul tuo PC: il server Voltix non riceve mai nessun token
 e non salva certificati né firme.
 
+Dalla 2.0.4 la mod non rifà questa verifica: quando premi GIOCA il launcher le passa la **sessione
+Voltix** già verificata (solo in memoria, al processo del gioco, mai su disco né nei log).
+Se la mod non riesce a collegarsi manda al server una **diagnosi anonima** (il passo che non va, il
+motivo tecnico, la versione della mod e di Java: niente UUID, nome, token o IP). Il server non la salva
+nel database: la scrive solo nel log tecnico del momento, per capire i problemi.
+
 **Come spegnerle:** durante l'installazione togli la spunta "Attiva le funzioni online Voltix",
 oppure nel launcher vai in **Impostazioni → Funzioni online Voltix**, oppure nel gioco
 (Shift destro → Generale → Funzioni online Voltix). Spente, VoltixClient non contatta mai il
@@ -62,6 +68,9 @@ VoltixClient. Per riconoscerle:
   richiesta arrivano l'ID token Microsoft e la sessione Voltix verificata con le firme di Mojang.
   Serve per mostrare il nome Minecraft nella pagina Developer e la corona sul nametag in gioco.
   Agli altri giocatori il server dice solo "questo UUID ha la corona", mai l'email.
+- Dalla 2.0.4 il launcher chiede al server se l'account è un developer (`/v1/canale`), per sapere se
+  proporre anche le versioni **beta**. Il server risponde solo sì o no. Quando un developer preme
+  **Pubblica**, nel registro dei cambi resta chi l'ha fatto, quale versione e quando.
 - Per **tutti gli altri** l'email non viene chiesta dal server e **non viene mai salvata**: il server
   controlla il token, vede che l'email non è nell'elenco dei developer e la dimentica subito.
 
@@ -72,7 +81,8 @@ l'email) in `impostazioni.json`, per poter fare il controllo anche quando Xbox o
 
 - **Regole dei server** (`/v1/regole`, file pubblico): quali mod sono vietate su certi server
   (per esempio Hypixel). Se non si scarica, si usa la copia dentro la mod.
-- **Aggiornamenti** da GitHub (`api.github.com`, release di questo progetto), all'avvio e ogni 6 ore.
+- **Aggiornamenti** da GitHub (`api.github.com`, release di questo progetto), all'avvio e ogni 6 ore
+  (le beta solo per i developer).
   Il launcher non installa mai niente da solo: chiede a te, e prima controlla l'impronta SHA-256.
 - **Notizie di VoltixClient** dal server Voltix (`/v1/notizie`, pubbliche), se le funzioni online sono attive.
 - **Notizie** di Minecraft da `launchercontent.mojang.com` (le stesse del launcher ufficiale).

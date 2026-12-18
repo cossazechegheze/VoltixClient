@@ -170,8 +170,8 @@ describe("regole (developer)", () => {
     expect((await dev("GET", "/v1/dev/regole")).dati.origine).toBe("database");
   });
 
-  it("tutti i 32 moduli conosciuti sono accettati", async () => {
-    const tutti = "fps,cps,ping,keystrokes,armatura,orologio,coordinate,pozioni,contatore_oggetti,contatore_pozioni,saturazione,combo,tempo_gioco,indirizzo_server,zoom,mirino,evidenziazione,fullbright,freelook,colore_colpo,motion_blur,particelle,fisica_oggetti,tnt_countdown,pozioni_lucenti,skin_3d,colore_incantesimo,mantelli_pesanti,nametag,waypoints,chat,tab".split(",");
+  it("tutti i 33 moduli conosciuti sono accettati", async () => {
+    const tutti = "fps,cps,ping,keystrokes,armatura,orologio,coordinate,pozioni,contatore_oggetti,contatore_pozioni,saturazione,combo,tempo_gioco,indirizzo_server,zoom,mirino,evidenziazione,fullbright,freelook,colore_colpo,motion_blur,particelle,fisica_oggetti,tnt_countdown,pozioni_lucenti,skin_3d,colore_incantesimo,mantelli_pesanti,nametag,waypoints,chat,tab,hurt_cam".split(",");
     const regole = conModifica((r) => (r.server[0].bloccate = tutti));
     expect((await dev("PUT", "/v1/dev/regole", { regole })).stato).toBe(200);
     expect((await chiama("GET", "/v1/regole")).dati.server[0].bloccate).toEqual(tutti);

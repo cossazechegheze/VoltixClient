@@ -4,7 +4,7 @@
     {
       "nome": "Hypixel",
       "domini": ["hypixel.net"],
-      "bloccate": ["freelook", "waypoints", "tnt_countdown", "saturazione", "combo"],
+      "bloccate": ["freelook", "waypoints", "tnt_countdown", "saturazione", "combo", "hurt_cam"],
       "motivo": "Hypixel Allowed Modifications"
     }
   ]

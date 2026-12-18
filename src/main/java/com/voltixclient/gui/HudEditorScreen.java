@@ -99,6 +99,8 @@ public class HudEditorScreen extends Screen {
 				continue;
 			}
 			Area a = areaDi(m);
+			com.voltixclient.sviluppo.Osservatore.bersaglio("hud:" + m.id(), a.x, a.y, a.l, a.a,
+				new net.minecraft.client.util.Window(client).getScaleFactor());
 			double h = hover.valore(m, m == sopra);
 			// riquadro dell'elemento: tratteggio leggero, azzurro quando ci passi sopra
 			r.rettangolo(a.x - 2, a.y - 2, a.l + 4, a.a + 4, Colori.conAlfa(Colori.accento(), 0.06 + 0.10 * h));
@@ -151,6 +153,8 @@ public class HudEditorScreen extends Screen {
 		r.testo(ripristina, pulsanteRipristina.x + 7, y + 7, Colori.GRIGIO_CHIARO, false);
 
 		pulsanteFatto = new Area(pulsanteRipristina.x + lr + 6, y + 3, lf, 16);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("hud:fatto", pulsanteFatto.x, pulsanteFatto.y, pulsanteFatto.l, pulsanteFatto.a,
+			new net.minecraft.client.util.Window(client).getScaleFactor());
 		double h2 = hover.valore("fatto", pulsanteFatto.contiene(mx, my));
 		if (h2 > 0.01) {
 			r.alone(pulsanteFatto.x, pulsanteFatto.y, lf, 16, 5, 3, Colori.conAlfa(Colori.accento(), 0.4 * h2));

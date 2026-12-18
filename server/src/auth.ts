@@ -155,7 +155,7 @@ export async function verificaAccesso(richiesta: Request, env: Ambiente): Promis
   try {
     // Mojang rifiuta (403) le richieste senza User-Agent: i Worker non lo mettono da soli.
     const risposta = await fetch(indirizzo, {
-      headers: { Accept: "application/json", "User-Agent": "VoltixServer/2.0.3 (+https://github.com/cossazechegheze/VoltixClient)" },
+      headers: { Accept: "application/json", "User-Agent": "VoltixServer/2.0.4 (+https://github.com/cossazechegheze/VoltixClient)" },
     });
     statoMojang = risposta.status;
     if (risposta.status === 200) profilo = await risposta.json();

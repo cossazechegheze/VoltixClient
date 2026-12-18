@@ -11,7 +11,8 @@ import { ErroreVoltix, json, leggiCorpo } from "./risposte";
 export const MODULI_CONOSCIUTI = new Set([
   "fps", "cps", "ping", "keystrokes", "armatura", "orologio", "coordinate", "pozioni",
   "contatore_oggetti", "contatore_pozioni", "saturazione", "combo", "tempo_gioco", "indirizzo_server",
-  "zoom", "mirino", "evidenziazione", "fullbright", "freelook", "colore_colpo", "motion_blur",
+  "zoom", "mirino", "evidenziazione", "fullbright", "freelook",
+  "hurt_cam", "colore_colpo", "motion_blur",
   "particelle", "fisica_oggetti", "tnt_countdown", "pozioni_lucenti", "skin_3d", "colore_incantesimo",
   "mantelli_pesanti", "nametag", "waypoints", "chat", "tab",
 ]);

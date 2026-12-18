@@ -23,6 +23,13 @@ dependencies {
 	// Legacy Fabric API serve solo per compilare: mentre il gioco gira la carica il jar
 	// completo che sta in mods-incluse (lo stesso che il launcher mette nel gioco).
 	modCompileOnly "net.legacyfabric.legacy-fabric-api:legacy-fabric-api:${project.fabric_version}"
+	// Prove automatiche delle parti "pure" (senza Minecraft), es. il disegno del mirino: gradlew test
+	testImplementation "junit:junit:4.13.2"
+}
+
+test {
+	useJUnit()
+	testLogging { events "failed"; exceptionFormat "full" }
 }
 
 processResources {
@@ -46,6 +53,14 @@ tasks.withType(JavaCompile).configureEach {
 java {
 	sourceCompatibility = JavaVersion.VERSION_1_8
 	targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+// Jar "riproducibile": stessi sorgenti = stesso file, byte per byte (niente date dentro il jar).
+// Così il jar provato sul PC con input veri è IDENTICO a quello della release (stessa impronta SHA-256):
+// GitHub Actions lo controlla con docs/jar-provato.sha256 e senza corrispondenza non pubblica niente.
+tasks.withType(AbstractArchiveTask).configureEach {
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
 }
 
 jar {

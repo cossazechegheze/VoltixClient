@@ -9,7 +9,7 @@ namespace VoltixClient.App;
 /// <summary>
 /// Seconda parte del Ponte (novità della 2.0.1):
 ///  - diagnosi degli errori di accesso (codice errore + "Copia dettagli");
-///  - aggiornamenti: avviso con note, "Scarica e installa", controllo ogni 6 ore;
+///  - aggiornamenti: avviso con note, "Aggiorna", controllo ogni 6 ore; le beta solo ai developer;
 ///  - pagina Developer (visibile solo se il SERVER conferma che l'account è un developer).
 /// </summary>
 public sealed partial class Ponte
@@ -50,6 +50,7 @@ public sealed partial class Ponte
         _azioni["dev.regole"] = _ => DevAsync(HttpMethod.Get, "/v1/dev/regole");
         _azioni["dev.regoleSalva"] = d => SalvaRegoleAsync(Testo(d, "testo"));
         _azioni["dev.versioni"] = _ => VersioniDeveloperAsync();
+        _azioni["dev.pubblica"] = d => PubblicaVersioneAsync(Testo(d, "versione"));
         _azioni["dev.installaVersione"] = d => InstallaVersioneDeveloperAsync(Testo(d, "versione"));
         _azioni["dev.restaSu"] = d => Task.FromResult(ImpostaRestaSu(d?["attivo"]?.GetValue<bool>() == true));
         _azioni["dev.diagnostica"] = _ => Task.FromResult<JsonNode?>(Diagnostica());
@@ -155,7 +156,35 @@ public sealed partial class Ponte
         ["note"] = v.Note,
         ["installata"] = v.Versione == Costanti.VersioneLauncher,
         ["precedente"] = v.Versione < Costanti.VersioneLauncher,
+        ["beta"] = v.Beta,
     };
+
+    /// <summary>
+    /// Vero se il server Voltix dice che l'account attivo è un developer (GET /v1/canale):
+    /// allora gli aggiornamenti comprendono anche le beta. Nessun interruttore: decide il server.
+    /// </summary>
+    private bool _canaleBeta;
+
+    /// <summary>Chiede al server il canale degli aggiornamenti; se cambia, ricontrolla subito.</summary>
+    private async Task AggiornaCanaleAsync()
+    {
+        var prima = _canaleBeta;
+        try
+        {
+            var r = _voltix.Collegato ? await _voltix.GetAsync("/v1/canale", Ct) : null;
+            _canaleBeta = r?["beta"]?.GetValue<bool>() == true;
+        }
+        catch (Exception ex)
+        {
+            _canaleBeta = false; // nel dubbio: solo versioni normali
+            _log.Avviso($"Canale aggiornamenti non letto: {ex.GetType().Name}");
+        }
+        if (_canaleBeta != prima)
+        {
+            _log.Info(_canaleBeta ? "Account developer: ricevo anche le versioni beta." : "Ricevo solo le versioni normali.");
+            _ = ControllaAggiornamentiAsync(false);
+        }
+    }
 
     private async Task<JsonNode?> ControllaAggiornamentiAsync(bool chiestoDallUtente)
     {
@@ -163,7 +192,7 @@ public sealed partial class Ponte
         bool dallaCache;
         try
         {
-            var elenco = await _aggiornamenti.ElencoAsync(Ct);
+            var elenco = await _aggiornamenti.ElencoAsync(Ct, _canaleBeta);
             dallaCache = _aggiornamenti.DallaCache;
             if (elenco.Count == 0 && dallaCache)
             {
@@ -189,6 +218,7 @@ public sealed partial class Ponte
             ["attuale"] = Costanti.VersioneTesto,
             ["dallaCache"] = dallaCache,
             ["bloccato"] = _imp.RestaSuVersione,
+            ["canaleBeta"] = _canaleBeta,
         };
         if (nuova != null)
         {
@@ -456,7 +486,7 @@ public sealed partial class Ponte
     private async Task<JsonNode?> VersioniDeveloperAsync()
     {
         if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
-        var elenco = await _aggiornamenti.ElencoAsync(Ct);
+        var elenco = await _aggiornamenti.ElencoAsync(Ct, conBeta: true);
         var arr = new JsonArray();
         foreach (var v in elenco) arr.Add(InfoJson(v));
         return new JsonObject
@@ -471,7 +501,7 @@ public sealed partial class Ponte
     private async Task<JsonNode?> InstallaVersioneDeveloperAsync(string versione)
     {
         if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
-        var elenco = await _aggiornamenti.ElencoAsync(Ct);
+        var elenco = await _aggiornamenti.ElencoAsync(Ct, conBeta: true);
         var info = elenco.FirstOrDefault(v => v.Versione.ToString(3) == versione)
             ?? throw new ErroreUtente("Versione non trovata su GitHub.");
         if (info.Versione == Costanti.VersioneLauncher) throw new ErroreUtente("Questa versione è già installata.");
@@ -483,6 +513,20 @@ public sealed partial class Ponte
             _log.Info($"Ritorno alla versione {versione} chiesto da un developer.");
         }
         return await InstallaAsync(info);
+    }
+
+    /// <summary>
+    /// "Pubblica": chiede al server Voltix di trasformare la beta in versione normale per tutti.
+    /// Il launcher NON ha chiavi GitHub: le ha solo il server, che prima controlla l'ID token del developer.
+    /// </summary>
+    private async Task<JsonNode?> PubblicaVersioneAsync(string versione)
+    {
+        if (!_developer) throw new ErroreUtente("Questa funzione non è disponibile.");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(versione, @"^\d{1,3}\.\d{1,3}\.\d{1,3}$"))
+            throw new ErroreUtente("Versione non valida.");
+        var r = await DevAsync(HttpMethod.Post, "/v1/dev/pubblica", new JsonObject { ["versione"] = versione });
+        _log.Info($"Versione {versione} pubblicata per tutti (chiesto da un developer).");
+        return r;
     }
 
     private JsonNode? ImpostaRestaSu(bool attivo)

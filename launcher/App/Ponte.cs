@@ -531,6 +531,7 @@ public sealed partial class Ponte
             AvviaPresenza();
             MandaEvento("voltix", new JsonObject { ["collegato"] = true });
             _ = CollegaDeveloperAsync();
+            _ = AggiornaCanaleAsync();
             return new JsonObject { ["collegato"] = true };
         }
         catch (Exception ex)
@@ -660,6 +661,9 @@ public sealed partial class Ponte
             }
 
             pronto.Processo.EnableRaisingEvents = true;
+            // La mod usa la sessione Voltix del launcher (stesso account): logo e corona subito.
+            if (voce.EVoltix && _voltix.SessionePerIlGioco(_attivo.Sessione.UUID) is { } sessione)
+                pronto.Processo.StartInfo.Environment["VOLTIX_SESSIONE"] = sessione;
             pronto.Processo.Start(); // NB: la riga di comando NON va mai nel log (contiene il token)
             _gioco = pronto.Processo;
             _tipoUltimoGioco = voce.Tipo;

@@ -48,6 +48,11 @@ public class PaginaMod extends Pagina {
 
 	// Pannello delle impostazioni
 	private Modulo moduloAperto = null;
+
+	/** Il modulo con il pannello impostazioni aperto (null se chiuso). Per le prove con input veri. */
+	public Modulo moduloAperto() {
+		return pannello.obiettivo() > 0 ? moduloAperto : null;
+	}
 	private final Animazione pannello = new Animazione(0, 220);
 	private double scorrimentoPannello = 0;
 	private double massimoPannello = 0;
@@ -281,6 +286,9 @@ public class PaginaMod extends Pagina {
 			Colori.mescola(Colori.GRIGIO_CHIARO, Colori.BLU_NOTTE, t), false);
 
 		zoneCard.add(new Object[]{new Area(cx, cy, lc, ac), m, areaPreferito});
+		if (cy >= areaGriglia.y && cy + ac <= areaGriglia.y + areaGriglia.a) {
+			com.voltixclient.sviluppo.Osservatore.bersaglio("card:" + m.id(), new Area(cx, cy, lc, ac));
+		}
 	}
 
 	/** Scorrimento morbido: ci avviciniamo all'obiettivo un po' alla volta (basato sul tempo). */
@@ -328,6 +336,7 @@ public class PaginaMod extends Pagina {
 		Icone.disegna(r, m.icona(), ix + 8, py + 22, 16, Colori.accento());
 		r.testoScalato("§l" + m.nome(), ix + 22, py + 15, 1.25, Colori.BIANCO, false);
 		areaChiudiPannello = new Area(px + lp - 22, py + 10, 16, 16);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("pannello:chiudi", areaChiudiPannello);
 		double hx = hoverPannello.valore("x", areaChiudiPannello.contiene(mx, my));
 		Icone.disegna(r, "x", px + lp - 14, py + 18, 9, Colori.mescola(Colori.GRIGIO, Colori.BIANCO, hx));
 		double yd = py + 36;
@@ -339,6 +348,7 @@ public class PaginaMod extends Pagina {
 		// Interruttore "Attivo"
 		yd += 6;
 		areaInterruttore = new Area(ix - 4, yd, il + 8, 20);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("pannello:interruttore", areaInterruttore);
 		r.rettangoloArrotondato(ix - 4, yd, il + 8, 20, 6, 0xFF141E33);
 		r.testo(m.bloccato() ? Testi.t("voltix.mod.bloccata") : Testi.t("voltix.mod.attivo"), ix + 2, yd + 6,
 			m.bloccato() ? 0xFFE0A050 : Colori.BIANCO, false);

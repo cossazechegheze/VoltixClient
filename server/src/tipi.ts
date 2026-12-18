@@ -28,6 +28,11 @@ export interface Ambiente {
   CHIAVI_MOJANG_PROVA?: string;
   /** Email del primo developer (segreto Cloudflare, mai nel repository). Usata una volta sola. */
   PRIMO_DEVELOPER?: string;
+  /**
+   * Chiave GitHub per pubblicare le beta (segreto: "wrangler secret put GITHUB_TOKEN").
+   * Fine-grained, SOLO il repository cossazechegheze/VoltixClient, permesso "Contents: Read and write", con scadenza.
+   */
+  GITHUB_TOKEN?: string;
 }
 
 /** Il giocatore che ha fatto la richiesta (letto dal token). */

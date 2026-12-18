@@ -118,6 +118,12 @@ public class VoltixMenuScreen extends SchermataVoltix {
 		}
 		r.impostaAlfaGlobale(1);
 		r.ripristina();
+		// Solo per le prove con input veri: dove sono i pulsanti.
+		com.voltixclient.sviluppo.Osservatore.bersaglio("menu:giocatore_singolo", bx * f, by1 * f, bl * f, ba * f, pixelPerUnita);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("menu:multigiocatore", bx * f, by2 * f, bl * f, ba * f, pixelPerUnita);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("menu:opzioni", logoBtnX * f, topY * f, topLato * f, topLato * f, pixelPerUnita);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("menu:chiudi", chiudiX * f, topY * f, topLato * f, topLato * f, pixelPerUnita);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("menu:account", accX * f, accY * f, accL * f, accA * f, pixelPerUnita);
 	}
 
 	/** Sfondo "a copertura": riempie lo schermo, taglia i bordi in eccesso, mai stirato. */

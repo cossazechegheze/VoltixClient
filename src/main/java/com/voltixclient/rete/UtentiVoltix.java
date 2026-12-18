@@ -21,7 +21,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *    massimo 100 alla volta.
  */
 public final class UtentiVoltix {
+	/** Chi NON usa VoltixClient lo ricontrolliamo ogni 10 minuti. */
 	private static final long VALIDITA_MS = 10 * 60 * 1000;
+	/**
+	 * Chi usa VoltixClient ogni minuto (dalla 2.0.4): così se un developer spegne o accende
+	 * "Mostra la mia corona" (o cambia il logo) tutti lo vedono entro un minuto.
+	 */
+	static final long VALIDITA_VOLTIX_MS = 60 * 1000;
 
 	/** Le informazioni su un giocatore. */
 	public static final class Info {
@@ -37,7 +43,7 @@ public final class UtentiVoltix {
 			this.logo = logo;
 			this.mantello = mantello;
 			this.corona = corona;
-			this.scadenza = System.currentTimeMillis() + VALIDITA_MS;
+			this.scadenza = System.currentTimeMillis() + (voltix ? VALIDITA_VOLTIX_MS : VALIDITA_MS);
 		}
 	}
 

@@ -52,7 +52,8 @@ public abstract class InGameHudMixin {
 			return true;
 		}
 		Window finestra = new Window(MinecraftClient.getInstance());
-		mirino.disegna(v.render, finestra.getScaledWidth() / 2.0, finestra.getScaledHeight() / 2.0);
+		// (se in terza persona il mirino è nascosto, non disegna niente e nascondiamo anche quello del gioco)
+		mirino.disegna(v.render, finestra.getScaledWidth() / 2.0, finestra.getScaledHeight() / 2.0, finestra.getScaleFactor());
 		// Rimettiamo la texture delle icone, che il gioco usa subito dopo.
 		MinecraftClient.getInstance().getTextureManager().bindTexture(net.minecraft.client.gui.DrawableHelper.GUI_ICONS_TEXTURE);
 		return false;

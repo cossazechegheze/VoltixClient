@@ -39,7 +39,7 @@ function caricaDeveloper() {
 // ---------------------------------------------------------------------------
 async function schedaSviluppatori() {
   const [elenco, registro] = await Promise.all([ponte.chiama("dev.sviluppatori"), ponte.chiama("dev.registro")]);
-  const nomiAzione = { creato: "è il primo developer (creato dal server)", aggiunto: "è stato aggiunto", tolto: "si è tolto", collegato: "ha collegato il suo account Minecraft" };
+  const nomiAzione = { creato: "è il primo developer (creato dal server)", aggiunto: "è stato aggiunto", tolto: "si è tolto", collegato: "ha collegato il suo account Minecraft", pubblicata: "ha pubblicato per tutti la versione" };
   $("#contenutoDev").innerHTML = `
     <div class="dev-griglia">
       <div class="vetro scheda">
@@ -71,7 +71,7 @@ async function schedaSviluppatori() {
         <div class="titolo-sezione etichetta">Registro delle modifiche</div>
         <div class="dev-registro">
           ${registro.voci.length ? registro.voci.map((v) => `
-            <div class="voce"><b>${esc(v.email)}</b> ${esc(nomiAzione[v.azione] || v.azione)}${v.azione === "creato" ? "" : ` da <b>${esc(v.da)}</b>`}<br><span class="muto">${dataOra(v.quando)}</span></div>`).join("")
+            <div class="voce"><b>${esc(v.email)}</b> ${esc(nomiAzione[v.azione] || v.azione)}${v.dettaglio ? ` <b>${esc(v.dettaglio)}</b>` : ""}${v.azione === "creato" || v.azione === "pubblicata" ? "" : ` da <b>${esc(v.da)}</b>`}<br><span class="muto">${dataOra(v.quando)}</span></div>`).join("")
             : `<div class="muto">Nessuna modifica.</div>`}
         </div>
       </div>
@@ -104,7 +104,7 @@ async function schedaSviluppatori() {
 }
 
 // ---------------------------------------------------------------------------
-// Versioni: tutte quelle pubblicate su GitHub dalla 2.0.0, installa / torna indietro
+// Versioni: tutte quelle su GitHub dalla 2.0.0 (anche le beta in attesa), installa / torna indietro / Pubblica
 // ---------------------------------------------------------------------------
 async function schedaVersioni() {
   const r = await ponte.chiama("dev.versioni");
@@ -123,11 +123,12 @@ async function schedaVersioni() {
           <div class="elemento dev-versione">
             <div class="avatar-lettera">${icona("versioni")}</div>
             <div class="testi">
-              <div class="titolo">VoltixClient ${esc(v.versione)}${v.installata ? `<span class="etichetta-dev verde">INSTALLATA</span>` : ""}</div>
+              <div class="titolo">VoltixClient ${esc(v.versione)}${v.beta ? `<span class="etichetta-dev">BETA IN ATTESA</span>` : ""}${v.installata ? `<span class="etichetta-dev verde">INSTALLATA</span>` : ""}</div>
               <div class="descrizione">Pubblicata il ${esc(v.data || "—")}</div>
               <details><summary>Note di rilascio</summary><div class="note-versione">${esc((v.note || "").trim() || "Nessuna nota.")}</div></details>
             </div>
-            ${v.installata ? "" : `<div class="azioni"><button class="pulsante piccolo ${v.precedente ? "" : "primario"}" data-installa="${esc(v.versione)}" data-precedente="${v.precedente ? 1 : 0}">${icona("carica")}<span>Installa questa versione</span></button></div>`}
+            <div class="azioni">${v.beta ? `<button class="pulsante piccolo primario" data-pubblica="${esc(v.versione)}">${icona("carica")}<span>Pubblica</span></button>` : ""}
+            ${v.installata ? "" : `<button class="pulsante piccolo ${v.precedente ? "" : "primario"}" data-installa="${esc(v.versione)}" data-precedente="${v.precedente ? 1 : 0}">${icona("carica")}<span>Installa questa versione</span></button>`}</div>
           </div>`).join("") : vuoto("nuvola_off", "Nessuna versione trovata", "Controlla la connessione a Internet e riprova.")}
       </div>
       <div class="muto piccolo-testo" style="margin-top:12px">Account, impostazioni, mondi e screenshot restano sempre: sono nella cartella dati, non nel programma.</div>
@@ -136,6 +137,19 @@ async function schedaVersioni() {
     try { await prova("dev.restaSu", { attivo: e.target.checked }); notifica(e.target.checked ? "Aggiornamenti in pausa." : "Aggiornamenti di nuovo attivi.", "successo"); }
     catch { e.target.checked = !e.target.checked; }
   };
+  // "Pubblica": la beta diventa una versione normale per tutti. Lo fa il server Voltix
+  // (che controlla che tu sia developer e ha la chiave GitHub): il launcher non ha chiavi.
+  $$("[data-pubblica]").forEach((b) => (b.onclick = async () => {
+    const versione = b.dataset.pubblica;
+    if (!(await conferma(`Pubblicare la versione ${versione} per tutti?`,
+      "Tutti gli utenti VoltixClient riceveranno l'avviso di aggiornamento. Fallo solo dopo averla provata.", "Pubblica"))) return;
+    b.disabled = true;
+    try {
+      await prova("dev.pubblica", { versione });
+      notifica(`Versione ${versione} pubblicata per tutti.`, "successo");
+      schedaVersioni();
+    } catch { b.disabled = false; }
+  }));
   $$("[data-installa]").forEach((b) => (b.onclick = async () => {
     const versione = b.dataset.installa;
     const indietro = b.dataset.precedente === "1";

@@ -25,6 +25,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(GameRenderer.class)
 public class GameRendererMixin {
+	// ---------------- Hurt Cam ----------------
+
+	/**
+	 * In bobViewWhenHurt Minecraft fa 3 rotazioni per il colpo (più una se sei morto):
+	 * la terza ("ordinal = 2" contando anche quella della morte) è l'inclinazione di lato.
+	 * Moltiplichiamo solo quell'angolo per l'intensità scelta (0% = niente, 100% = normale).
+	 */
+	@org.spongepowered.asm.mixin.injection.ModifyArg(method = "bobViewWhenHurt(F)V",
+		at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/GlStateManager;rotate(FFFF)V", ordinal = 2), index = 0)
+	private float voltix$hurtCam(float angolo) {
+		VoltixClient v = VoltixClient.get();
+		float nuovo = v == null ? angolo : angolo * v.moduli.get(com.voltixclient.moduli.visuali.HurtCamModulo.class).fattore();
+		com.voltixclient.sviluppo.Osservatore.inclinazione(nuovo);
+		return nuovo;
+	}
+
 	@Inject(method = "getFov(FZ)F", at = @At("RETURN"), cancellable = true)
 	private void voltix$zoom(float tickDelta, boolean changingFov, CallbackInfoReturnable<Float> cir) {
 		// changingFov è vero per il mondo e falso per la mano: zoomiamo solo il mondo.

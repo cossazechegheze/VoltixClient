@@ -26,14 +26,31 @@ public class MinecraftClientMixin {
 		VoltixClient.onTick();
 	}
 
+	@org.spongepowered.asm.mixin.Unique
+	private String voltix$ultimoEvento = "";
+
 	/**
 	 * handleKeyInput viene chiamato per ogni tasto premuto o rilasciato,
 	 * sia in gioco sia con un menu aperto: qui leggiamo i tasti di VoltixClient.
 	 */
 	@Inject(method = "handleKeyInput()V", at = @At("HEAD"))
 	private void voltix$tasto(CallbackInfo ci) {
+		// Se un tasto apre un menu, Minecraft chiama handleKeyInput una seconda volta per lo
+		// stesso tasto (dal menu appena aperto): lo contiamo una volta sola.
+		String evento = com.voltixclient.core.tasti.EventoTasto.impronta();
+		if (evento.equals(voltix$ultimoEvento)) {
+			return;
+		}
+		voltix$ultimoEvento = evento;
 		if (VoltixClient.get() != null && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) {
 			int tasto = Keyboard.getEventKey() == 0 ? Keyboard.getEventCharacter() + 256 : Keyboard.getEventKey();
+			// ATTENZIONE: i caratteri senza tasto (es. lettere accentate o scritte con Alt) arrivano come
+			// carattere + 256, fuori dall'elenco dei nomi di LWJGL: getKeyName(303) fa chiudere il gioco.
+			// Per questo il nome lo chiediamo solo se il codice è valido (e solo nelle prove).
+			if (com.voltixclient.sviluppo.Osservatore.ATTIVO) {
+				String nome = tasto > 0 && tasto < Keyboard.KEYBOARD_SIZE ? Keyboard.getKeyName(tasto) : "carattere";
+				com.voltixclient.sviluppo.Osservatore.evento("tasto " + tasto + " (" + nome + ")");
+			}
 			VoltixClient.get().tastoPremuto(tasto);
 		}
 	}

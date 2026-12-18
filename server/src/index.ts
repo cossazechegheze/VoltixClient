@@ -8,6 +8,8 @@ import type { Ambiente, Giocatore, Sviluppatore } from "./tipi";
 import { ErroreVoltix, aggiungiCors, errori, json, rispostaErrore } from "./risposte";
 import { giocatoreDallaRichiesta, iniziaAccesso, registraProva, verificaAccesso } from "./auth";
 import { controllaLimite } from "./limiti";
+import { riceviDiagnosi } from "./diagnosi";
+import { canaleAggiornamenti, pubblicaVersione } from "./versioni";
 import { aggiornaPresenza } from "./presenza";
 import { accettaRichiesta, cercaAmici, elencoAmici, mandaRichiesta, rifiutaRichiesta, rimuoviAmico } from "./amici";
 import { cambiaCorona, cambiaCosmetici, controllaUtenti, immagineMantello, mostraCosmetici } from "./cosmetici";
@@ -42,6 +44,7 @@ const pubbliche: Record<string, Pubblica> = {
 const accesso: Record<string, Pubblica> = {
   "POST /v1/auth/inizia": (r, env) => iniziaAccesso(r, env),
   "POST /v1/auth/verifica": (r, env) => verificaAccesso(r, env),
+  "POST /v1/diagnosi": (r) => riceviDiagnosi(r),
 };
 
 const protette: Record<string, Protetta> = {
@@ -56,6 +59,7 @@ const protette: Record<string, Protetta> = {
   "GET /v1/cosmetici": (_r, env, io) => mostraCosmetici(env, io),
   "POST /v1/cosmetici": (r, env, io) => cambiaCosmetici(r, env, io),
   "POST /v1/corona": (r, env, io) => cambiaCorona(r, env, io),
+  "GET /v1/canale": (_r, env, io) => canaleAggiornamenti(env, io),
 };
 
 /** Una funzione che risponde a una pagina dei developer. "id" c'è solo nei percorsi con ":id". */
@@ -78,6 +82,7 @@ const sviluppatori: Record<string, DaSviluppatore> = {
   "DELETE /v1/dev/notizie/:id": (_r, env, _io, id) => cancellaNotizia(env, id),
   "GET /v1/dev/regole": (_r, env) => regoleSviluppatore(env),
   "PUT /v1/dev/regole": (r, env, io) => salvaRegole(r, env, io),
+  "POST /v1/dev/pubblica": (r, env, io) => pubblicaVersione(r, env, io),
 };
 
 /**

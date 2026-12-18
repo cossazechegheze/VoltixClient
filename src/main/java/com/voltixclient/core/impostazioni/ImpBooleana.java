@@ -14,7 +14,7 @@ public class ImpBooleana extends Impostazione<Boolean> {
 	}
 
 	public void inverti() {
-		valore = !valore;
+		imposta(!valore);
 	}
 
 	@Override

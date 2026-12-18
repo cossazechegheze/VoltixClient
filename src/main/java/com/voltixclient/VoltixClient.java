@@ -66,7 +66,7 @@ import java.io.File;
 public class VoltixClient implements ClientModInitializer {
 	public static final String MOD_ID = "voltixclient";
 	public static final String NOME = "VoltixClient";
-	public static final String VERSIONE = "2.0.3";
+	public static final String VERSIONE = "2.0.4";
 	public static final Logger LOG = LogManager.getLogger(NOME);
 
 	/** Le immagini della mod (in src/main/resources/assets/voltixclient/). */
@@ -143,6 +143,7 @@ public class VoltixClient implements ClientModInitializer {
 		moduli.registra(new EvidenziazioneModulo());
 		moduli.registra(new FullbrightModulo());
 		moduli.registra(new FreelookModulo());
+		moduli.registra(new com.voltixclient.moduli.visuali.HurtCamModulo());
 		moduli.registra(new ColoreColpoModulo());
 		moduli.registra(new MotionBlurModulo());
 		moduli.registra(new ParticelleModulo());
@@ -176,6 +177,7 @@ public class VoltixClient implements ClientModInitializer {
 			istanza.utenti.tick();
 		}
 		ProvaAutomatica.tick();
+		com.voltixclient.sviluppo.Osservatore.tick();
 	}
 
 	/**

@@ -48,6 +48,20 @@ internal static class Program
             return;
         }
 
+        // 0c) "--prepara-gioco <cartella> <comando.json>": per le prove con input veri (tools/ProvaInput).
+        //     Prepara Voltix Edition come GIOCA, con una sessione offline di prova, e scrive il comando. Non avvia.
+        var iPrep = Array.FindIndex(args, a => a.Equals("--prepara-gioco", StringComparison.OrdinalIgnoreCase));
+        if (iPrep >= 0 && iPrep + 2 < args.Length)
+        {
+            var codice = Task.Run(async () =>
+            {
+                try { return await VoltixClient.Core.ProvaInstallazione.PreparaComandoAsync(args[iPrep + 1], args[iPrep + 2], Console.Out); }
+                catch (Exception ex) { Console.WriteLine("ERRORE: " + ex.Message); return 1; }
+            }).GetAwaiter().GetResult();
+            Environment.Exit(codice);
+            return;
+        }
+
         var iProva = Array.FindIndex(args, a => a.Equals("--autoverifica", StringComparison.OrdinalIgnoreCase));
         if (iProva >= 0)
         {

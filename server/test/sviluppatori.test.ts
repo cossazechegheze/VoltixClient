@@ -27,7 +27,7 @@ describe("il primo developer", () => {
 
   it("il registro contiene 'creato' da 'sistema'", async () => {
     const { dati } = await comeDev(PRIMO_DEVELOPER, "GET", "/v1/dev/registro");
-    expect(dati.voci).toContainEqual({ azione: "creato", email: PRIMO_DEVELOPER, da: "sistema", quando: expect.any(Number) });
+    expect(dati.voci).toContainEqual({ azione: "creato", email: PRIMO_DEVELOPER, da: "sistema", quando: expect.any(Number), dettaglio: null });
   });
 });
 
@@ -224,8 +224,8 @@ describe("aggiungere e togliere developer", () => {
     const { stato, dati } = await comeDev(PRIMO_DEVELOPER, "GET", "/v1/dev/registro");
     expect(stato).toBe(200);
     const voci = dati.voci as { azione: string; email: string; da: string; quando: number }[];
-    expect(voci).toContainEqual({ azione: "aggiunto", email: "amico.uno@example.com", da: PRIMO_DEVELOPER, quando: expect.any(Number) });
-    expect(voci).toContainEqual({ azione: "tolto", email: "amico.uno@example.com", da: "amico.uno@example.com", quando: expect.any(Number) });
+    expect(voci).toContainEqual({ azione: "aggiunto", email: "amico.uno@example.com", da: PRIMO_DEVELOPER, quando: expect.any(Number), dettaglio: null });
+    expect(voci).toContainEqual({ azione: "tolto", email: "amico.uno@example.com", da: "amico.uno@example.com", quando: expect.any(Number), dettaglio: null });
     expect(voci.at(-1)!.azione).toBe("creato");
     for (let i = 1; i < voci.length; i++) expect(voci[i - 1].quando).toBeGreaterThanOrEqual(voci[i].quando);
   });
@@ -251,7 +251,7 @@ describe("statistiche", () => {
     expect(dati.versioniLauncher).toContainEqual({ versione: "9.9.1", utenti: 2 });
     expect(dati.versioniLauncher).toContainEqual({ versione: "9.9.0", utenti: 1 });
     expect(dati.versioniLauncher.some((v: any) => v.versione === null)).toBe(false);
-    expect(dati.server).toEqual({ versione: "2.0.3", database: "ok" });
+    expect(dati.server).toEqual({ versione: "2.0.4", database: "ok" });
   });
 });
 

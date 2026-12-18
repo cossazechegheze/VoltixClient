@@ -18,7 +18,7 @@ describe("pagine pubbliche", () => {
   it("stato", async () => {
     const { stato, dati, risposta } = await chiama("GET", "/v1/stato");
     expect(stato).toBe(200);
-    expect(dati).toEqual({ ok: true, versione: "2.0.3" });
+    expect(dati).toEqual({ ok: true, versione: "2.0.4" });
     expect(risposta.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
   });
 
@@ -159,5 +159,20 @@ describe("modalità prova", () => {
     expect(r.dati).toEqual({ token: expect.any(String), uuid, nome: "Finto" });
     // Il token funziona davvero
     expect((await chiama("GET", "/v1/cosmetici", { token: r.dati.token })).stato).toBe(200);
+  });
+});
+
+describe("diagnosi della mod (2.0.4)", () => {
+  it("accetta passo e motivo, risponde ok e non salva niente", async () => {
+    const { stato, dati } = await chiama("POST", "/v1/diagnosi", {
+      corpo: { passo: "certificato", motivo: "Mojang HTTP 401 <script>", versione: "2.0.4", java: "1.8.0_51" },
+    });
+    expect(stato).toBe(200);
+    expect(dati).toEqual({ ok: true });
+  });
+
+  it("rifiuta un corpo troppo grande", async () => {
+    const { stato } = await chiama("POST", "/v1/diagnosi", { corpo: { motivo: "x".repeat(5000) } });
+    expect(stato).toBeGreaterThanOrEqual(400);
   });
 });

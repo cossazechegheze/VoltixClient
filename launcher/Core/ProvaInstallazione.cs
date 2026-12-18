@@ -3,6 +3,7 @@
 // xUnit (solo se si imposta la variabile VOLTIX_PROVA_INSTALLAZIONE, perché scarica ~200 MB).
 // Nessun account: usa una sessione finta "Prova" e NON avvia il gioco (a meno di avvia=true).
 using System.IO.Compression;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CmlLib.Core.Auth;
 
@@ -34,6 +35,46 @@ public static class ProvaInstallazione
     /// Prepara e installa la versione nella cartella dati indicata, costruisce il processo (senza avviarlo,
     /// a meno di avvia=true) e controlla classpath e natives. Restituisce 0 se tutto è a posto.
     /// </summary>
+    /// <summary>
+    /// Per le prove con INPUT VERI (tools/ProvaInput): prepara Voltix Edition come fa il pulsante GIOCA
+    /// (stessi download, stesse mod copiate dalla cartella "mods" del launcher) con una sessione offline
+    /// di prova, poi scrive in un file JSON java, argomenti e cartella, SENZA avviare il gioco.
+    /// Nessun account vero: il nome è "ProvaInput".
+    /// </summary>
+    public static async Task<int> PreparaComandoAsync(string cartellaDati, string fileJson, TextWriter o)
+    {
+        var percorsi = new Percorsi(cartellaDati, Path.Combine(cartellaDati, "launcher"));
+        percorsi.CreaCartelle();
+        var log = new Registro(percorsi.Log) { Eco = r => o.WriteLine("  log> " + r) };
+        using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 10 });
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(Costanti.UserAgent + "/" + Costanti.VersioneTesto);
+        var voce = CatalogoVersioni.Carica(Path.Combine(AppContext.BaseDirectory, "versioni.json")).First(v => v.Id == "voltix-1.8.9");
+        var lanciatore = new Lanciatore(percorsi, http, log);
+        var pronto = await lanciatore.PreparaAsync(voce, new OpzioniGioco
+        {
+            MemoriaMb = 2048,
+            Sessione = MSession.CreateOfflineSession("ProvaInput"),
+            Larghezza = 1280,
+            Altezza = 720,
+        }, null, CancellationToken.None);
+        var mod = Directory.GetFiles(Path.Combine(pronto.CartellaGioco, "mods"), "voltixclient-*.jar").Select(f => new JsonObject
+        {
+            ["file"] = Path.GetFileName(f),
+            ["sha256"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))).ToLowerInvariant(),
+        });
+        var j = new JsonObject
+        {
+            ["java"] = pronto.Processo.StartInfo.FileName,
+            ["argomenti"] = pronto.Processo.StartInfo.Arguments,
+            ["cartella"] = pronto.Processo.StartInfo.WorkingDirectory,
+            ["classePrincipale"] = pronto.Versione.MainClass,
+            ["mod"] = new JsonArray(mod.ToArray<JsonNode>()),
+        };
+        File.WriteAllText(fileJson, j.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        o.WriteLine("Comando del gioco scritto in " + Sanificatore.Pulisci(fileJson));
+        return 0;
+    }
+
     public static async Task<int> EseguiAsync(string cartellaDati, string idVersione, bool avvia, TextWriter o)
     {
         string Nascondi(string s) => Sanificatore.Pulisci(s);

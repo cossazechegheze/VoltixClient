@@ -92,7 +92,7 @@ const TESTI = {
     "agg.disponibile": "Nuova versione {0} disponibile", "agg.nessuno": "Hai già l'ultima versione.",
     "agg.attuale": "Versione attuale: {0}", "agg.scarico": "Scarico l'aggiornamento… {0}%",
     "agg.titolo": "VoltixClient {0} è disponibile", "agg.pubblicata": "Pubblicata il {0} · ora hai la {1}",
-    "agg.dopo": "Più tardi", "agg.installa": "Scarica e installa", "agg.verificato": "File verificato (SHA-256 ok).",
+    "agg.dopo": "Più tardi", "agg.installa": "Aggiorna", "agg.beta": "Versione beta", "agg.verificato": "File verificato (SHA-256 ok).",
     "agg.attesaGioco": "Pronto: chiudi il gioco e l'aggiornamento parte da solo (non aggiorno mai con il gioco aperto).",
     "agg.installo": "Installo… il launcher si chiude e si riapre da solo.", "agg.bloccato": "Aggiornamenti in pausa: \"Resta su questa versione\" è attivo (pagina Developer).",
     "agg.cache": "GitHub non risponde: uso l'ultimo controllo salvato.", "agg.senzaNote": "Nessuna nota per questa versione.",
@@ -191,6 +191,11 @@ const TESTI = {
 
     "agg.disponibile": "New version {0} available", "agg.nessuno": "You already have the latest version.",
     "agg.attuale": "Current version: {0}", "agg.scarico": "Downloading update… {0}%",
+    "agg.titolo": "VoltixClient {0} is available", "agg.pubblicata": "Released on {0} · you have {1}",
+    "agg.dopo": "Later", "agg.installa": "Update", "agg.beta": "Beta version", "agg.verificato": "File verified (SHA-256 ok).",
+    "agg.attesaGioco": "Ready: close the game and the update starts by itself (never updates while the game is open).",
+    "agg.installo": "Installing… the launcher closes and reopens by itself.", "agg.bloccato": "Updates paused: \"Stay on this version\" is on (Developer page).",
+    "agg.cache": "GitHub is not answering: using the last saved check.", "agg.senzaNote": "No notes for this version.",
 
     "tempo.adesso": "just now", "tempo.unOra": "an hour ago", "tempo.ieri": "yesterday", "tempo.minuti": "{0} minutes ago", "tempo.ore": "{0} hours ago", "tempo.giorni": "{0} days ago",
   },

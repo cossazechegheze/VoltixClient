@@ -73,6 +73,10 @@ public class ListaImpostazioni {
 				cy += modalita(r, (ImpModalita) imp, x, cy, l, mx, my);
 			} else if (imp instanceof ImpColore) {
 				cy += colore(r, (ImpColore) imp, x, cy, l, mx, my);
+			} else if (imp instanceof com.voltixclient.core.impostazioni.ImpAnteprima) {
+				com.voltixclient.core.impostazioni.ImpAnteprima anteprima = (com.voltixclient.core.impostazioni.ImpAnteprima) imp;
+				anteprima.disegna(r, x, cy, l);
+				cy += anteprima.altezza();
 			}
 		}
 		return cy - y;
@@ -90,6 +94,7 @@ public class ListaImpostazioni {
 		r.testo(r.accorcia(imp.nome(), (int) l - 34), x, y + 7, Colori.GRIGIO_CHIARO, false);
 		disegnaInterruttore(r, interruttori, imp, imp.attiva(), x + l - 22, y + 5.5);
 		zone.add(new Zona(new Area(x - 4, y, l + 8, RIGA), imp, "bool", 0));
+		com.voltixclient.sviluppo.Osservatore.bersaglio("imp:" + imp.id(), new Area(x + l - 22, y + 5.5, 22, 11));
 		return RIGA;
 	}
 
@@ -118,6 +123,7 @@ public class ListaImpostazioni {
 		r.alone(x + l * p - 4.5, ys + 1.5 - 4.5, 9, 9, 4.5, 2 + 2 * h, Colori.conAlfa(Colori.accento(), 0.3 * h));
 		r.cerchio(x + l * p, ys + 1.5, 4.5 + h, Colori.BIANCO);
 		zone.add(new Zona(new Area(x - 4, ys - 7, l + 8, 17), imp, "num", 0));
+		com.voltixclient.sviluppo.Osservatore.bersaglio("cursore:" + imp.id(), new Area(x, ys - 2, l, 7)); // la barra intera: da sinistra (minimo) a destra (massimo)
 		return a;
 	}
 

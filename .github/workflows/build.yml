@@ -2,7 +2,9 @@
 #
 # Ad ogni push e pull request: compila mod e launcher, esegue le prove (mod, launcher, server)
 # e prepara installer + zip come "artifact" scaricabili.
-# Con un tag "v*" (per esempio v2.0.1) crea anche la release su GitHub.
+# Con un tag "v*" (per esempio v2.0.4) crea la release su GitHub come PRE-RELEASE (beta):
+# la ricevono solo i developer. Diventa normale per tutti solo con "Pubblica" (pagina Developer).
+# Se una prova automatica fallisce (server, launcher, mod con gradlew build) il job si ferma: niente release.
 #
 # Firma digitale (facoltativa, gratuita con SignPath Foundation, vedi docs/FIRMA-SIGNPATH.md):
 # si attiva da sola quando nel repository ci sono la variabile SIGNPATH_ORGANIZATION_ID
@@ -40,6 +42,7 @@ jobs:
   windows:
     name: Mod, launcher e installer
     runs-on: windows-latest
+    needs: server   # se le prove del server falliscono, niente build e niente release
     permissions:
       contents: write   # serve solo per creare la release con i tag
       actions: read     # serve a SignPath per controllare da dove vengono i file
@@ -61,6 +64,21 @@ jobs:
       - name: Mod + launcher + cartella del programma
         shell: pwsh
         run: ./tools/costruisci.ps1 -SoloApp
+
+      # ---------------- Jar provato con input veri ----------------
+      # Prima di ogni beta il jar della mod viene provato sul PC con tastiera e mouse veri
+      # (tools/ProvaInput, vedi docs/CHECKLIST-RELEASE.md) e la sua impronta va in docs/jar-provato.sha256.
+      # Il jar è riproducibile: se quello costruito qui è diverso da quello provato, niente release.
+      - name: Il jar della release è quello provato (solo con un tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $jar = Get-ChildItem build/app/mods -Filter 'voltixclient-*.jar' | Select-Object -First 1
+          $qui = (Get-FileHash $jar.FullName -Algorithm SHA256).Hash.ToLower()
+          $provato = ((Get-Content docs/jar-provato.sha256 -Raw) -split '\s+')[0].ToLower()
+          Write-Host "Jar costruito: $qui"
+          Write-Host "Jar provato:   $provato"
+          if ($qui -ne $provato) { throw "Il jar della release NON è quello provato con input veri: niente release." }
 
       # ---------------- Firma (solo se SignPath è configurato) ----------------
       - name: Carico i file da firmare (programma)
@@ -155,7 +173,7 @@ jobs:
           name: VoltixClient-pacchetti
           path: dist/*
 
-      - name: Release su GitHub (solo con un tag v*)
+      - name: Pre-release (beta) su GitHub (solo con un tag v*)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
@@ -168,7 +186,7 @@ jobs:
           if (gh release view $tag 2>$null) {
             gh release upload $tag $file --clobber
           } elseif ($note) {
-            gh release create $tag $file --title "VoltixClient $($tag.TrimStart('v'))" --notes-file $note
+            gh release create $tag $file --title "VoltixClient $($tag.TrimStart('v')) (beta)" --notes-file $note --prerelease --latest=false
           } else {
-            gh release create $tag $file --title "VoltixClient $($tag.TrimStart('v'))" --generate-notes
+            gh release create $tag $file --title "VoltixClient $($tag.TrimStart('v')) (beta)" --generate-notes --prerelease --latest=false
           }

@@ -53,6 +53,14 @@ public sealed class ServerVoltix
     public string? Uuid => _uuid;
 
     /// <summary>
+    /// La sessione Voltix da dare alla mod nel gioco (variabile d'ambiente VOLTIX_SESSIONE, dalla 2.0.4),
+    /// solo se è dello STESSO account con cui parte il gioco. Così la mod è collegata subito, anche
+    /// se il suo accesso con le firme di Mojang non riesce. Non va mai nei log né nella riga di comando.
+    /// </summary>
+    public string? SessionePerIlGioco(string? uuid) =>
+        !Spento && _token != null && uuid != null && string.Equals(_uuid, uuid, StringComparison.OrdinalIgnoreCase) ? _token : null;
+
+    /// <summary>
     /// Entra nel server Voltix (dalla 2.0.3, con le FIRME di Mojang):
     /// 1) /v1/auth/inizia → serverId (la "sfida")
     /// 2) certificato del giocatore da Mojang (il token va SOLO a Mojang) + profilo pubblico firmato

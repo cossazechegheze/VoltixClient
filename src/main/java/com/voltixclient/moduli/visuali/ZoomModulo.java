@@ -58,6 +58,11 @@ public class ZoomModulo extends Modulo {
 		return (float) (fov / fattore.valore());
 	}
 
+	/** Vero mentre il tasto dello zoom è tenuto premuto. */
+	public boolean zoomando() {
+		return zoomando;
+	}
+
 	/** Vero se la rotellina deve cambiare lo zoom invece dell'oggetto in mano. */
 	public boolean usaRotellina() {
 		return zoomando && rotellina.attiva();

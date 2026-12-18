@@ -160,6 +160,13 @@ public final class Icone {
 				r.bordoArrotondato(x + 2 * s, y + 2 * s, 9 * s, 9 * s, 4.5 * s, sp, c);
 				r.linea(x + 9.5 * s, y + 9.5 * s, x + 14 * s, y + 14 * s, sp, c);
 				break;
+			case "cestino": // elimina
+				r.linea(x + 2 * s, y + 4 * s, x + 14 * s, y + 4 * s, sp, c);
+				r.linea(x + 6 * s, y + 2 * s, x + 10 * s, y + 2 * s, sp, c);
+				r.bordoArrotondato(x + 3.5 * s, y + 5 * s, 9 * s, 10 * s, 1.5 * s, sp, c);
+				r.linea(x + 6.5 * s, y + 7.5 * s, x + 6.5 * s, y + 12.5 * s, sp, c);
+				r.linea(x + 9.5 * s, y + 7.5 * s, x + 9.5 * s, y + 12.5 * s, sp, c);
+				break;
 			case "x": // chiudi
 				r.linea(x + 3 * s, y + 3 * s, x + 13 * s, y + 13 * s, sp, c);
 				r.linea(x + 13 * s, y + 3 * s, x + 3 * s, y + 13 * s, sp, c);

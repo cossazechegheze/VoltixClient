@@ -22,6 +22,12 @@ public abstract class SchermataVoltix extends Screen {
 	/** Larghezza e altezza dello schermo nelle nostre unità. */
 	protected int larghezza;
 	protected int altezza;
+	/**
+	 * Il tasto che ha aperto questa schermata. Minecraft, subito dopo averla aperta, le passa
+	 * lo STESSO tasto: senza questo controllo Shift destro apriva il menu e lo richiudeva
+	 * nello stesso istante (era il bug "Shift destro non apre il menu" della 2.0.3).
+	 */
+	private final String eventoApertura = com.voltixclient.core.tasti.EventoTasto.impronta();
 
 	protected RenderBackend r() {
 		return VoltixClient.get().render;
@@ -45,6 +51,7 @@ public abstract class SchermataVoltix extends Screen {
 	@Override
 	public final void render(int mouseXGioco, int mouseYGioco, float delta) {
 		aggiornaScala();
+		com.voltixclient.sviluppo.Osservatore.ppu = pixelPerUnita;
 		primaDelDisegno(mouseXGioco, mouseYGioco, delta);
 		Window finestra = new Window(client);
 		RenderBackend r = r();
@@ -78,6 +85,9 @@ public abstract class SchermataVoltix extends Screen {
 
 	@Override
 	protected void keyPressed(char carattere, int codice) {
+		if (com.voltixclient.core.tasti.EventoTasto.impronta().equals(eventoApertura)) {
+			return; // è il tasto che ci ha aperto: non deve anche chiuderci
+		}
 		tasto(carattere, codice);
 	}
 

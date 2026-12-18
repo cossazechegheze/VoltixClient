@@ -55,7 +55,13 @@ public class Tasti {
 
 	private static int leggi(JsonObject json, String nome, int attuale) {
 		try {
-			return json.has(nome) ? json.get(nome).getAsInt() : attuale;
+			if (!json.has(nome)) {
+				return attuale;
+			}
+			int codice = json.get(nome).getAsInt();
+			// Un codice fuori dalla tastiera (salvato dalle versioni vecchie) farebbe chiudere il gioco
+			// con Keyboard.isKeyDown: in quel caso teniamo il tasto di base.
+			return codice >= 0 && codice < 256 ? codice : attuale;
 		} catch (RuntimeException e) {
 			return attuale;
 		}

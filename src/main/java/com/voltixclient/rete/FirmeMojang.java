@@ -17,6 +17,7 @@ import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Base64;
 
 /**
@@ -34,22 +35,49 @@ final class FirmeMojang {
 	private FirmeMojang() {
 	}
 
+	/** Un passo con Mojang non è andato: "passo" dice quale (certificato, chiavi, profilo...). */
+	static final class ErroreMojang extends IOException {
+		final String passo;
+
+		ErroreMojang(String passo, String motivo) {
+			super(motivo);
+			this.passo = passo;
+		}
+	}
+
 	/** Prepara il corpo di /v1/auth/verifica. Lancia IOException se Mojang non risponde come previsto. */
 	static JsonObject provaIdentita(String tokenMinecraft, String uuid, String nome, String serverId) throws Exception {
-		JsonObject cert = http("POST", "https://api.minecraftservices.com/player/certificates", tokenMinecraft);
-		JsonObject coppia = cert.getAsJsonObject("keyPair");
-		byte[] privataDer = daPem(coppia.get("privateKey").getAsString());
-		byte[] pubblicaDer = daPem(coppia.get("publicKey").getAsString());
-		// Mojang scrive "RSA PRIVATE KEY" ma il contenuto è PKCS#8.
-		PrivateKey privata = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(privataDer));
-		long scadenza = Instant.parse(cert.get("expiresAt").getAsString()).toEpochMilli();
+		if (tokenMinecraft == null || tokenMinecraft.length() < 20) {
+			throw new ErroreMojang("certificato", "il gioco non ha un token Minecraft valido (avviato senza account Microsoft?)");
+		}
+		JsonObject cert = http("POST", "https://api.minecraftservices.com/player/certificates", tokenMinecraft, "certificato");
+		byte[] pubblicaDer;
+		PrivateKey privata;
+		long scadenza;
+		String firmaMojang;
+		try {
+			JsonObject coppia = cert.getAsJsonObject("keyPair");
+			byte[] privataDer = daPem(coppia.get("privateKey").getAsString());
+			pubblicaDer = daPem(coppia.get("publicKey").getAsString());
+			// Mojang scrive "RSA PRIVATE KEY" ma il contenuto è PKCS#8.
+			privata = KeyFactory.getInstance("RSA").generatePrivate(new PKCS8EncodedKeySpec(privataDer));
+			scadenza = leggiData(cert.get("expiresAt").getAsString());
+			firmaMojang = cert.get("publicKeySignatureV2").getAsString();
+		} catch (RuntimeException | java.security.GeneralSecurityException e) {
+			throw new ErroreMojang("chiavi", "certificato di Mojang non leggibile: " + e.getClass().getSimpleName());
+		}
 
-		Signature firma = Signature.getInstance("SHA256withRSA");
-		firma.initSign(privata);
-		firma.update(("voltix-accesso:" + serverId + ":" + uuid).getBytes(StandardCharsets.UTF_8));
-		String firmaSfida = Base64.getEncoder().encodeToString(firma.sign());
+		String firmaSfida;
+		try {
+			Signature firma = Signature.getInstance("SHA256withRSA");
+			firma.initSign(privata);
+			firma.update(("voltix-accesso:" + serverId + ":" + uuid).getBytes(StandardCharsets.UTF_8));
+			firmaSfida = Base64.getEncoder().encodeToString(firma.sign());
+		} catch (java.security.GeneralSecurityException e) {
+			throw new ErroreMojang("firma_sfida", "non riesco a firmare la sfida: " + e.getClass().getSimpleName());
+		}
 
-		JsonObject profilo = http("GET", "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid + "?unsigned=false", null);
+		JsonObject profilo = http("GET", "https://sessionserver.mojang.com/session/minecraft/profile/" + uuid + "?unsigned=false", null, "profilo");
 		JsonObject textures = null;
 		JsonArray proprieta = profilo.getAsJsonArray("properties");
 		for (JsonElement p : proprieta) {
@@ -61,7 +89,7 @@ final class FirmeMojang {
 			}
 		}
 		if (textures == null) {
-			throw new IOException("profilo Mojang senza firma");
+			throw new ErroreMojang("profilo", "il profilo di Mojang non ha la skin firmata");
 		}
 
 		JsonObject corpo = new JsonObject();
@@ -70,10 +98,19 @@ final class FirmeMojang {
 		corpo.addProperty("uuid", uuid);
 		corpo.addProperty("chiavePubblica", Base64.getEncoder().encodeToString(pubblicaDer));
 		corpo.addProperty("scadenzaChiave", scadenza);
-		corpo.addProperty("firmaMojang", cert.get("publicKeySignatureV2").getAsString());
+		corpo.addProperty("firmaMojang", firmaMojang);
 		corpo.addProperty("firmaSfida", firmaSfida);
 		corpo.add("textures", textures);
 		return corpo;
+	}
+
+	/** "2026-12-18T10:00:00.123456Z" oppure con l'ora "+01:00": Java 8 da solo capisce solo la Z. */
+	static long leggiData(String testo) {
+		try {
+			return Instant.parse(testo).toEpochMilli();
+		} catch (RuntimeException e) {
+			return OffsetDateTime.parse(testo).toInstant().toEpochMilli();
+		}
 	}
 
 	private static byte[] daPem(String pem) {
@@ -86,26 +123,38 @@ final class FirmeMojang {
 		return Base64.getDecoder().decode(b.toString());
 	}
 
-	private static JsonObject http(String metodo, String indirizzo, String token) throws IOException {
-		HttpURLConnection c = (HttpURLConnection) new URL(indirizzo).openConnection();
-		c.setRequestMethod(metodo);
-		c.setConnectTimeout(ATTESA_MS);
-		c.setReadTimeout(ATTESA_MS);
-		c.setRequestProperty("Accept", "application/json");
-		if (token != null) {
-			c.setRequestProperty("Authorization", "Bearer " + token);
-		}
-		if ("POST".equals(metodo)) {
-			c.setDoOutput(true);
-			c.setFixedLengthStreamingMode(0);
-			try (OutputStream out = c.getOutputStream()) {
-				out.flush();
+	private static JsonObject http(String metodo, String indirizzo, String token, String passo) throws IOException {
+		int stato;
+		HttpURLConnection c;
+		try {
+			c = (HttpURLConnection) new URL(indirizzo).openConnection();
+			c.setRequestMethod(metodo);
+			c.setConnectTimeout(ATTESA_MS);
+			c.setReadTimeout(ATTESA_MS);
+			c.setRequestProperty("Accept", "application/json");
+			if (token != null) {
+				c.setRequestProperty("Authorization", "Bearer " + token);
 			}
+			if ("POST".equals(metodo)) {
+				// Come la libreria ufficiale di Mojang (authlib): corpo vuoto ma dichiarato JSON.
+				// Senza, Java manda "application/x-www-form-urlencoded".
+				c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+				c.setDoOutput(true);
+				c.setFixedLengthStreamingMode(0);
+				try (OutputStream out = c.getOutputStream()) {
+					out.flush();
+				}
+			}
+			stato = c.getResponseCode();
+		} catch (IOException e) {
+			throw new ErroreMojang(passo, "Mojang non raggiungibile: " + e.getClass().getSimpleName());
 		}
-		int stato = c.getResponseCode();
+		if (stato == 429 && "profilo".equals(passo)) {
+			throw new ErroreMojang(passo, "Mojang HTTP 429 (troppe richieste, riprovo più tardi)");
+		}
 		if (stato != 200) {
 			// Nel log va solo il codice HTTP, mai il token.
-			throw new IOException("Mojang HTTP " + stato + " (" + (token != null ? "certificato" : "profilo") + ")");
+			throw new ErroreMojang(passo, "Mojang HTTP " + stato + (stato == 401 ? " (token di Minecraft non accettato)" : ""));
 		}
 		try (InputStream in = c.getInputStream()) {
 			ByteArrayOutputStream buffer = new ByteArrayOutputStream();

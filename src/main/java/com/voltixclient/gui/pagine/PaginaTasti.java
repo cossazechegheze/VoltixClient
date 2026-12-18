@@ -64,6 +64,9 @@ public class PaginaTasti extends Pagina {
 		if (codice <= 0) {
 			return Testi.t("voltix.tasti.nessuno");
 		}
+		if (codice >= Keyboard.KEYBOARD_SIZE) {
+			return "#" + codice; // carattere senza tasto: LWJGL non ha un nome (e chiederlo farebbe chiudere il gioco)
+		}
 		String nome = Keyboard.getKeyName(codice);
 		return nome == null ? "#" + codice : nome;
 	}
@@ -138,7 +141,9 @@ public class PaginaTasti extends Pagina {
 				scrivi(inAttesa, 0); // nessun tasto
 			}
 			inAttesa = -1;
-		} else if (codice > 0) {
+		} else if (codice > 0 && codice < Keyboard.KEYBOARD_SIZE) {
+			// Solo tasti veri: un carattere senza tasto (codice carattere + 256) non si può
+			// controllare con Keyboard.isKeyDown e farebbe chiudere il gioco. Restiamo in attesa.
 			scrivi(inAttesa, codice);
 			inAttesa = -1;
 			Suoni.clic();

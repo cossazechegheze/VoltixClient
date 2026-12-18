@@ -50,6 +50,12 @@ public class ClickGuiScreen extends SchermataVoltix {
 	private final PaginaMod paginaMod;
 	private Pagina attuale;
 
+	/** Per le prove con input veri: la pagina aperta e il pannello del modulo aperto. */
+	public String descrizioneProva() {
+		com.voltixclient.core.modulo.Modulo m = paginaMod.moduloAperto();
+		return "pagina=" + attuale.id() + " pannello=" + (m == null ? "-" : m.id());
+	}
+
 	private final CampoTesto cerca = new CampoTesto(Testi.t("voltix.menu.cerca"), "cerca");
 	private final Hover hover = new Hover(140);
 	private final Animazione barraY = new Animazione(0, 160);
@@ -71,6 +77,7 @@ public class ClickGuiScreen extends SchermataVoltix {
 			new PaginaImpostazioni("menu_principale", "menu", v.opzioni.menuPrincipale));
 		aggiungiSezione("voltix.sezione.personalizzazione",
 			new PaginaTemi(),
+			new com.voltixclient.gui.pagine.PaginaMirino(),
 			new PaginaImpostazioni("preferenze", "preferenze", v.opzioni.preferenze));
 		attuale = trovaPagina(ultimaPagina);
 		attuale.aperta();
@@ -218,6 +225,7 @@ public class ClickGuiScreen extends SchermataVoltix {
 			y += 12;
 			for (Pagina p : sezione.getValue()) {
 				Area area = new Area(px + 12, y, lb - 18, 18);
+				com.voltixclient.sviluppo.Osservatore.bersaglio("pagina:" + p.id(), area);
 				boolean scelta = p == attuale;
 				double h = hover.valore(p, area.contiene(mx, my) || scelta);
 				if (h > 0.01) {
@@ -257,6 +265,7 @@ public class ClickGuiScreen extends SchermataVoltix {
 		r.testo(r.accorcia("Legacy Fabric 1.8.9", (int) lb - 60), px + 47, sy + 20, Colori.GRIGIO, false);
 
 		pulsanteHud = new Area(px + 12, sy - 26, lb - 18, 20);
+		com.voltixclient.sviluppo.Osservatore.bersaglio("menu:modifica_hud", pulsanteHud);
 		double hh = hover.valore("hud", pulsanteHud.contiene(mx, my));
 		r.rettangoloArrotondato(pulsanteHud.x, pulsanteHud.y, pulsanteHud.l, pulsanteHud.a, 6,
 			Colori.mescola(Colori.conAlfa(Colori.accento(), 0.12), Colori.accento(), hh));

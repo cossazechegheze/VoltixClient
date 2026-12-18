@@ -228,6 +228,62 @@ public class ProveDiagnosi
     }
 
     [Fact]
+    public void Aggiornamenti_BetaSoloPerIDeveloper()
+    {
+        var json = "[" + string.Join(",", Release("v2.0.4", prerelease: true), Release("v2.0.3")) + "]";
+        // Utente normale: la beta 2.0.4 non c'è proprio.
+        var normale = Aggiornamenti.LeggiElenco(json);
+        Assert.Equal(["2.0.3"], normale.Select(v => v.Versione.ToString(3)));
+        Assert.Null(Aggiornamenti.PiuNuova(normale, new Version(2, 0, 3)));
+        // Developer (il server ha detto beta=true): la 2.0.4 arriva, segnata come beta.
+        var developer = Aggiornamenti.LeggiElenco(json, conBeta: true);
+        Assert.Equal(["2.0.4", "2.0.3"], developer.Select(v => v.Versione.ToString(3)));
+        var nuova = Aggiornamenti.PiuNuova(developer, new Version(2, 0, 3))!;
+        Assert.Equal("2.0.4", nuova.Versione.ToString(3));
+        Assert.True(nuova.Beta);
+        Assert.False(developer[1].Beta);
+    }
+
+    /// <summary>Cartella wwwroot del launcher (nei sorgenti), cercata risalendo dalla cartella dei test.</summary>
+    private static string CartellaWww()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d != null && !Directory.Exists(Path.Combine(d.FullName, "launcher", "wwwroot"))) d = d.Parent;
+        return Path.Combine(d?.FullName ?? throw new DirectoryNotFoundException("wwwroot"), "launcher", "wwwroot");
+    }
+
+    [Fact]
+    public void Aggiornamenti_PulsanteAggiorna()
+    {
+        var www = CartellaWww();
+        var i18n = File.ReadAllText(Path.Combine(www, "js", "i18n.js"));
+        var html = File.ReadAllText(Path.Combine(www, "index.html"));
+        Assert.Contains("\"agg.installa\": \"Aggiorna\"", i18n);
+        Assert.Contains("\"agg.installa\": \"Update\"", i18n);
+        Assert.Contains("\"agg.beta\": \"Versione beta\"", i18n);
+        Assert.Contains("\"agg.beta\": \"Beta version\"", i18n);
+        Assert.Contains("data-i18n=\"agg.installa\">Aggiorna<", html);
+        Assert.DoesNotContain("Scarica e installa", i18n + html);
+    }
+
+    [Fact]
+    public void Pubblica_NessunaChiaveGitHubNelLauncher()
+    {
+        // La chiave GitHub sta solo sul server Voltix (segreto del Worker): nel launcher non deve esserci.
+        var radice = Directory.GetParent(CartellaWww())!.FullName;
+        foreach (var file in Directory.EnumerateFiles(radice, "*.*", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") || file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")) continue;
+            if (!(file.EndsWith(".cs") || file.EndsWith(".js") || file.EndsWith(".html") || file.EndsWith(".json"))) continue;
+            if (file.EndsWith("ProveDiagnosi.cs")) continue; // questo file nomina le parole solo per cercarle
+            var testo = File.ReadAllText(file);
+            Assert.DoesNotContain("github_pat_", testo);
+            Assert.DoesNotContain("ghp_", testo);
+            Assert.DoesNotContain("GITHUB_TOKEN", testo);
+        }
+    }
+
+    [Fact]
     public async Task Aggiornamenti_SenzaInternetUsaLaCache()
     {
         var cache = Path.Combine(Path.GetTempPath(), "voltix-prova-" + Guid.NewGuid().ToString("N"), "cache.json");

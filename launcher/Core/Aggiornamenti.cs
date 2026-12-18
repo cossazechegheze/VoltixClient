@@ -6,13 +6,17 @@ using System.Text.Json.Nodes;
 
 namespace VoltixClient.Core;
 
-/// <summary>Una versione del launcher pubblicata su GitHub (con setup e impronte SHA-256).</summary>
+/// <summary>
+/// Una versione del launcher pubblicata su GitHub (con setup e impronte SHA-256).
+/// Beta = pubblicata come "pre-release": la ricevono solo i developer (dalla 2.0.4).
+/// </summary>
 public sealed record InfoAggiornamento(Version Versione, string UrlSetup, string NomeSetup, string UrlSomme,
-    string Data = "", string Note = "");
+    string Data = "", string Note = "", bool Beta = false);
 
 /// <summary>
 /// Le versioni del launcher pubblicate su GitHub (cossazechegheze/VoltixClient).
 /// - Non aggiorna MAI da solo: dice solo se c'è una versione nuova, poi decide l'utente.
+/// - Le beta (pre-release di GitHub) le vede solo chi è developer: lo decide il server Voltix (/v1/canale).
 /// - Ricorda l'ultima risposta di GitHub (cache) così funziona anche senza Internet
 ///   o se GitHub dice "troppe richieste" (limite di 60 all'ora senza account).
 /// - Prima di installare controlla l'impronta SHA-256 pubblicata: se è diversa non installa niente.
@@ -29,16 +33,16 @@ public sealed class Aggiornamenti(HttpClient http, Registro? log = null, string?
     /// Tutte le versioni pubblicate dalla 2.0.0 in poi, dalla più nuova. Se GitHub non risponde
     /// usa la cache; se non c'è nemmeno quella restituisce un elenco vuoto (mai un errore).
     /// </summary>
-    public async Task<List<InfoAggiornamento>> ElencoAsync(CancellationToken ct)
+    public async Task<List<InfoAggiornamento>> ElencoAsync(CancellationToken ct, bool conBeta = false)
     {
         var json = await ScaricaElencoAsync(ct);
-        return json == null ? [] : LeggiElenco(json);
+        return json == null ? [] : LeggiElenco(json, conBeta);
     }
 
     /// <summary>La versione più nuova di quella installata, o null.</summary>
-    public async Task<InfoAggiornamento?> CercaAsync(CancellationToken ct)
+    public async Task<InfoAggiornamento?> CercaAsync(CancellationToken ct, bool conBeta = false)
     {
-        var elenco = await ElencoAsync(ct);
+        var elenco = await ElencoAsync(ct, conBeta);
         return PiuNuova(elenco, Costanti.VersioneLauncher);
     }
 
@@ -109,8 +113,11 @@ public sealed class Aggiornamenti(HttpClient http, Registro? log = null, string?
         catch (Exception ex) { log?.Avviso($"Cache aggiornamenti: {ex.GetType().Name}"); }
     }
 
-    /// <summary>Legge l'elenco delle release di GitHub (solo quelle complete, dalla 2.0.0 in poi).</summary>
-    public static List<InfoAggiornamento> LeggiElenco(string jsonGitHub)
+    /// <summary>
+    /// Legge l'elenco delle release di GitHub (solo quelle complete, dalla 2.0.0 in poi).
+    /// Le pre-release (beta) ci sono solo se conBeta è vero (account developer).
+    /// </summary>
+    public static List<InfoAggiornamento> LeggiElenco(string jsonGitHub, bool conBeta = false)
     {
         var lista = new List<InfoAggiornamento>();
         JsonNode? radice;
@@ -119,7 +126,8 @@ public sealed class Aggiornamenti(HttpClient http, Registro? log = null, string?
         foreach (var r in voci)
         {
             if (r is not JsonObject) continue;
-            if (r["draft"]?.GetValue<bool>() == true || r["prerelease"]?.GetValue<bool>() == true) continue;
+            if (r["draft"]?.GetValue<bool>() == true) continue;
+            if (r["prerelease"]?.GetValue<bool>() == true && !conBeta) continue;
             var info = Leggi(r.ToJsonString(), new Version(0, 0, 0));
             if (info == null || info.Versione < PrimaVersioneLauncher) continue;
             lista.Add(info);
@@ -151,7 +159,8 @@ public sealed class Aggiornamenti(HttpClient http, Registro? log = null, string?
         try { data = DateTimeOffset.Parse(j?["published_at"]?.GetValue<string>() ?? "").ToString("yyyy-MM-dd"); } catch { }
         var note = j?["body"]?.GetValue<string>() ?? "";
         if (note.Length > 4000) note = note[..4000] + "…";
-        return new InfoAggiornamento(nuova, urlSetup, nomeSetup, urlSomme, data, note);
+        var beta = j?["prerelease"]?.GetValue<bool>() == true;
+        return new InfoAggiornamento(nuova, urlSetup, nomeSetup, urlSomme, data, note, beta);
     }
 
     /// <summary>"v2.0.1" → 2.0.1 (restituisce null se il testo non è una versione).</summary>

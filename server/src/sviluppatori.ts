@@ -15,7 +15,7 @@ import { giocatoreDallaRichiesta } from "./auth";
 import { ErroreVoltix, json, leggiCorpo } from "./risposte";
 import { normalizzaEmail, verificaIdToken } from "./microsoft";
 
-export const VERSIONE_SERVER = "2.0.3";
+export const VERSIONE_SERVER = "2.0.4";
 const CINQUE_MINUTI = 5 * 60 * 1000;
 
 function nonDeveloper(): ErroreVoltix {
@@ -188,10 +188,13 @@ export async function togliMe(env: Ambiente, io: Sviluppatore): Promise<Response
   return json({ ok: true, email: io.email });
 }
 
-/** GET /v1/dev/registro → {"voci":[{"azione","email","da","quando"}]} (le più recenti prima, max 200) */
+/**
+ * GET /v1/dev/registro → {"voci":[{"azione","email","da","quando","dettaglio"}]} (le più recenti prima, max 200).
+ * "dettaglio" c'è per le pubblicazioni (es. "v2.0.4"), altrimenti è null.
+ */
 export async function registroSviluppatori(env: Ambiente): Promise<Response> {
   const { results } = await env.DB.prepare(
-    "SELECT azione, email, da, quando FROM registro_sviluppatori ORDER BY quando DESC, id DESC LIMIT 200",
+    "SELECT azione, email, da, quando, dettaglio FROM registro_sviluppatori ORDER BY quando DESC, id DESC LIMIT 200",
   ).all();
   return json({ voci: results });
 }
