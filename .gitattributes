@@ -9,3 +9,9 @@
 
 # Le istruzioni per Liam si aprono con il Blocco note di Windows
 docs/*.txt      text eol=crlf
+
+# I file che finiscono DENTRO il jar della mod restano byte per byte come nel repository
+# (niente conversione LF/CRLF al checkout): così il jar costruito su GitHub è identico
+# a quello provato sul PC con input veri (docs/jar-provato.sha256).
+src/main/resources/** -text
+LICENSE -text
